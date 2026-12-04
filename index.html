@@ -190,11 +190,12 @@ let db=null,me={id:null,owner:false},mine=ld('ad_mine',[]),dbState='local',pendi
 const clean=o=>JSON.parse(JSON.stringify(o));
 const persistLocal=()=>{sv('ad_reqs4',reqs);sv('ad_team',team);sv('ad_cfg',cfg)};
 const dbErr=e=>toast(e&&e.code==='quota_exceeded'?'Base pleine : supprimez d\'anciennes demandes':e&&e.code==='invalid_argument'?'Action non autorisée pour votre compte':'Connexion impossible, réessayez');
-let hist=ld('ad_hist',[]),histSub=false,hper='all';const histTry=new Set();
+let hist=ld('ad_hist',[]),histSub=false,histErr=false,hper='all';const histTry=new Set();
 const evAdd=r=>{const e=r.ev||(r.ev=r.k==='acc'?[]:[{k:'acc',t:r.t||Date.now()},{k:r.k,t:0}]);if(!e.length)e.push({k:'acc',t:r.t||Date.now()});if(e[e.length-1].k!==r.k)e.push({k:r.k,t:Date.now()})};
 async function archive(r,x={}){const a=clean({...r,photo:'',hasPhoto:!!r.photo,archT:Date.now(),...x}),i=hist.findIndex(h=>h.id===a.id);if(i>=0)hist[i]=a;else hist.push(a);if(!db)return sv('ad_hist',hist);try{await db.doc('hist/'+a.id).set(a)}catch(e){dbErr(e)}}
 const backfill=()=>{if(!db||!histSub||dbState!=='live')return;reqs.filter(r=>(r.k==='fini'||r.k==='annule')&&!histTry.has(r.id)).forEach(r=>{histTry.add(r.id);const h=hist.find(x=>x.id===r.id);if(!h||h.k!==r.k||h.note!==r.note)archive(r)})};
-function subHist(){if(histSub||!db||!canAdmin())return;histSub=true;db.collection('hist').onSnapshot(s=>{hist=s.docs.map(x=>clean(x.data()));backfill();refresh()},()=>{histSub=false})}
+function subHist(){if(histSub||!db||!canAdmin())return;histSub=true;
+ db.collection('hist').onSnapshot(s=>{histErr=false;hist=s.docs.map(x=>clean(x.data()));backfill();refresh()},()=>{histErr=true;refresh()})}
 async function put(r){evAdd(r);if(r.k==='fini'||r.k==='annule')archive(r);badge();if(!db)return persistLocal();try{await db.doc('reqs/'+r.id).set(clean(r))}catch(e){dbErr(e)}}
 async function del(id){badge();if(!db)return persistLocal();try{await db.doc('reqs/'+id).delete()}catch(e){dbErr(e)}}
 async function putTeam(a){if(!db)return persistLocal();try{await db.doc('team/'+a.id).set(clean(a))}catch(e){dbErr(e)}}
@@ -418,7 +419,7 @@ function histView(){
  const L=hList(),ok=L.filter(h=>h.k==='fini'),ko=L.filter(h=>h.k==='annule'),ca=ok.reduce((x,h)=>x+hTot(h),0),com=ok.reduce((x,h)=>x+(h.fin?h.fin.com:0),0),nt=ok.filter(h=>h.note),nm=nt.length?(nt.reduce((x,h)=>x+h.note,0)/nt.length).toFixed(1).replace('.',','):'–';
  const box=(l,v)=>`<div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">${l}</div><b style="font-size:17px;white-space:nowrap">${v}</b></div>`;
  const C=[['','x'],['Dem.',g=>g.n],['Fin.',g=>g.ok],['Ann.',g=>g.ko]],F=s=>g=>fmt(g[s]);
- return `<div class="wrap" style="padding-top:4px">
+ return `<div class="wrap" style="padding-top:4px">${histErr?'<div class="tip" style="margin-bottom:10px">L\'historique en ligne n\'est pas lisible depuis ce téléphone. Seules les demandes encore dans la liste sont comptées. Voir Réglages › Historique réservé au gérant.</div>':''}
  <div class="chips" style="margin-top:0">${[['all','Tout'],['month','Ce mois'],['30','30 jours'],['year','Cette année']].map(([k,l])=>`<button class="chip${hper===k?' on':''}" data-hper="${k}">${l}</button>`).join('')}</div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${box('Terminées',ok.length)}${box('Annulées',ko.length)}${box('Chiffre d\'affaires client',fmt(ca))}${box('Commissions',fmt(com))}${box('Panier moyen',ok.length?fmt(Math.round(ca/ok.length)):'–')}${box('Note moyenne',nm+(nt.length?' ★':''))}</div>
  <button class="btn or" data-hcsv>Exporter pour Excel (CSV)</button>${navigator.canShare?'<button class="btn alt" data-hshare>Partager le fichier (WhatsApp, e-mail…)</button>':''}
@@ -512,7 +513,27 @@ function cfgView(){
  <div class="row" style="margin-top:8px"><label for="c_mat">Commission sur le matériel</label><span style="display:flex;align-items:center;gap:6px"><input type="number" id="c_mat" min="0" max="30" value="${cfg.mat}" style="width:84px"> %</span></div>
  <div class="row" style="margin-top:8px"><label for="c_min">Commission minimum</label><span style="display:flex;align-items:center;gap:6px"><input type="number" id="c_min" min="0" step="500" value="${cfg.min}" style="width:100px"> FCFA</span></div>
  <p class="meta" style="margin-top:12px">La commission est payée par l'artisan, sur sa main-d'œuvre et sur le matériel : le client ne la voit pas et ne paie rien en plus.</p></div>
- <button class="btn or" type="submit">Enregistrer</button><button type="button" class="btn alt" data-cfgreset>Revenir aux valeurs conseillées</button></form>${fbMode?notifCfg():''}`}
+ <button class="btn or" type="submit">Enregistrer</button><button type="button" class="btn alt" data-cfgreset>Revenir aux valeurs conseillées</button></form>${fbMode?notifCfg()+histLock():''}`}
+const admIds=()=>[...new Set([...(cfg.adm||[]),me.id].filter(Boolean))];
+const rulesTxt=()=>`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Historique : tout le monde peut l'alimenter, seul le gérant le lit
+    match /hist/{id} {
+      allow create, update: if request.auth != null;
+      allow read, delete: if request.auth != null && request.auth.uid in [${admIds().map(x=>"'"+x+"'").join(', ')}];
+    }
+    match /{col}/{doc} {
+      allow read, write: if request.auth != null && col != 'hist';
+    }
+  }
+}`;
+function histLock(){return `<div class="wrap" style="padding-top:0"><div class="card"><h3>Historique réservé au gérant</h3>
+ <p class="meta">L'onglet Historique n'apparaît que dans Gestion. Pour que la base de données refuse aussi la lecture à tout autre téléphone, copiez ces règles dans Firebase › Firestore Database › Règles, puis « Publier ».</p>
+ <p class="meta" style="margin:6px 0">Téléphones gérant autorisés : <b>${admIds().length}</b>${histErr?'<br><span style="color:var(--red)">Ce téléphone n\'est pas encore autorisé : publiez les règles ci-dessous.</span>':''}</p>
+ <textarea readonly id="c_rules" style="font-family:monospace;font-size:11px;min-height:190px">${esc(rulesTxt())}</textarea>
+ <button type="button" class="btn alt" data-rcopy>Copier les règles</button>
+ <p class="meta">Un nouveau téléphone gérant (ou l'application réinstallée) a un nouvel identifiant : ouvrez Gestion dessus, puis recopiez et republiez les règles.</p></div></div>`}
 function notifCfg(){const k=saKey();return `<div class="wrap" style="padding-top:0"><div class="card"><h3>Notifications des artisans</h3><p class="meta">Quand vous envoyez un artisan, son téléphone sonne. À régler une seule fois.</p>
  <label class="l" for="c_vap">1. Clé Web Push (Firebase › Paramètres du projet › Cloud Messaging › Certificats Web Push)</label><input type="text" id="c_vap" value="${esc(cfg.vapid||'')}" placeholder="BK…" autocomplete="off" spellcheck="false"><button type="button" class="btn alt" data-vapsave>Enregistrer la clé</button>
  <label class="l" for="sak">2. Clé du compte de service (Firebase › Paramètres du projet › Comptes de service › Générer une nouvelle clé privée)</label>
@@ -649,7 +670,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.mou){moulinette(R(d.mou))}
  else if(t.hasAttribute('data-addm')){document.getElementById('mr').insertAdjacentHTML('beforeend',matRow());upMat();calcM()}
  else if(t.hasAttribute('data-delm')){t.parentNode.remove();upMat();calcM()}
- else if(t.hasAttribute('data-cfgreset')){cfg={...CDEF,mo:{...CDEF.mo}};putCfg();render();toast('Valeurs conseillées rétablies')}
+ else if(t.hasAttribute('data-rcopy')){const x=document.getElementById('c_rules');(navigator.clipboard?navigator.clipboard.writeText(x.value):Promise.reject()).then(()=>toast('Règles copiées'),()=>{x.select();document.execCommand('copy');toast('Règles copiées')})}
+ else if(t.hasAttribute('data-cfgreset')){cfg={...CDEF,adm:cfg.adm,mo:{...CDEF.mo}};putCfg();render();toast('Valeurs conseillées rétablies')}
  else if(t.hasAttribute('data-addl')){document.getElementById('dvr').insertAdjacentHTML('beforeend',dvRow());upTot()}
  else if(t.hasAttribute('data-dell')){t.parentNode.remove();upTot()}
  else if(d.tdel){const a=team.find(x=>x.id===d.tdel);if(!a)return;modal(`<h2>Supprimer cet artisan&nbsp;?</h2><p><b>${esc(a.n)}</b> · ${esc(artLbl(a))}</p><p class="meta">Il ne pourra plus se connecter à l'espace artisan.</p><button class="btn" style="background:var(--red)" data-tdel1="${esc(a.id)}">Oui, supprimer</button><button class="btn alt" data-x>Non</button>`)}
@@ -669,7 +691,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='33';
+const APP_V='34';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
@@ -686,11 +708,12 @@ function attach(d){
  db.collection('reqs').onSnapshot(s=>{reqs=s.docs.map(x=>clean(x.data())).sort((a,b)=>a.t-b.t);if(!s.metadata.fromCache){clearTimeout(tm);dbState='live'}backfill();refresh()},fail);
  db.collection('team').onSnapshot(s=>{team=s.docs.map(x=>clean(x.data())).sort((a,b)=>String(a.n).localeCompare(String(b.n)));refresh()},fail);
  db.collection('push').onSnapshot(s=>{pushes={};s.docs.forEach(x=>pushes[x.id]=x.data());refresh();if(artLock&&meArt&&pushSt()==='on')pushReg()},()=>{});
- db.doc('cfg/main').onSnapshot(s=>{if(s.exists){const c=clean(s.data());cfg={...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}}refresh()},fail);subHist()}
+ db.doc('cfg/main').onSnapshot(s=>{if(s.exists){const c=clean(s.data());cfg={...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}}admReg();refresh()},fail);subHist()}
+function admReg(){if(!db||!me.owner||!me.id||(cfg.adm||[]).includes(me.id))return;cfg.adm=[...(cfg.adm||[]),me.id].slice(-6);db.doc('cfg/main').set({adm:cfg.adm},{merge:true}).catch(()=>{})}
 const loadJs=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
 function askCode(){modal(`<form id="gc"><h2>Accès réservé</h2><p class="meta">Gérant ou artisan : entrez votre code d'accès.</p><label class="l" for="gcv">Code</label><input type="password" id="gcv" inputmode="numeric" autocomplete="off" required><button class="btn or" type="submit">Entrer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`);setTimeout(()=>{const i=document.getElementById('gcv');if(i)i.focus()},50)}
 document.addEventListener('submit',e=>{if(e.target.id!=='gc')return;const v=e.target.querySelector('#gcv').value.trim();
- if(CONF.adminCode&&v===String(CONF.adminCode)){me.owner=true;sv('ad_admin','1');subHist();close();go('admin');toast('Bienvenue dans l\'espace gérant');return}
+ if(CONF.adminCode&&v===String(CONF.adminCode)){me.owner=true;sv('ad_admin','1');subHist();admReg();close();go('admin');toast('Bienvenue dans l\'espace gérant');return}
  const a=team.find(x=>x.code&&x.code===v);
  if(a){artLock=true;meArt=a.id;sv('ad_artlock','1');sv('ad_meart',a.id);close();badge();go('art');toast('Bienvenue '+a.n);return}
  toast(team.length||!db?'Code incorrect':'Connexion en cours, réessayez dans un instant')});
