@@ -357,6 +357,13 @@ function devisHtml(r){
 const steps=r=>{const F=flow(r.s),i=F.indexOf(r.k);return r.k==='refus'||r.k==='annule'?'':`<div class="steps">${F.map((k,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div><div class="meta" style="font-size:13px">Étape ${i+1}/${F.length} · ${F.map(k=>LBL(k,r.s)).join(' → ')}</div>`};
 const bcls=k=>k==='devis'?'w':k==='fini'||k==='annule'?'g':k==='refus'?'r':'';
 const CT=()=>CONF.contact||'';const PAY=()=>(CONF.pay||[]).join(' ou ');
+const waAllo=r=>{const n=CONF.whatsapp||'';if(!n)return'';const s=svc(r.s);return 'https://wa.me/'+waNum(n)+'?text='+encodeURIComponent(`Bonjour AlloDépann, je viens d'envoyer une demande dans l'application :
+• N° ${r.id.toUpperCase()}
+• Service : ${s?s.n:r.s}${r.pb?' – '+r.pb:''}${r.desc?'\n• Détail : '+r.desc:''}
+• Lieu : ${r.q}${r.adr?' ('+r.adr+')':''}
+• Quand : ${r.when}
+• Nom : ${r.cn} – ${r.ct}`)};
+const waBtn=r=>waAllo(r)?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waAllo(r)}" target="_blank" rel="noopener">Prévenir AlloDépann sur WhatsApp</a>`:'';
 const ctLine=()=>CT()?`Contact AlloDépann : ${telA(CT())}`:'';
 const payBox=()=>CT()&&PAY()?`<div class="sum" style="margin-top:10px;border-color:var(--ok)"><b>Paiement</b><br>Payez AlloDépann par <b>${esc(PAY())}</b> au ${CT().split('/').map(x=>`<b style="white-space:nowrap">${esc(x.trim())}</b>`).join(' ou ')}.<br><span class="meta">Ne payez pas l'artisan directement : tous les paiements se font à AlloDépann.</span></div>`:'';
 const prenom=n=>String(n||'').trim().split(/\s+/)[0];
@@ -367,7 +374,7 @@ function reqList(){
  const L=reqs.filter(r=>mineF(r)&&open(r)).slice().reverse(),nh=myHist().length;
  return `<div class="wrap"><h2 style="margin:6px 0 14px">Mes demandes en cours</h2>
  ${L.length?L.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let body='';
- if(r.k==='acc')body=`<div class="tip">Demande acceptée. Notre équipe choisit l'artisan et vous appelle au ${esc(r.ct)}.${CT()?'<br>'+ctLine():''}</div><div class="acts"><button class="btn alt" data-cancel="${r.id}">Annuler la demande</button></div>`;
+ if(r.k==='acc')body=`<div class="tip">Demande acceptée. Notre équipe choisit l'artisan et vous appelle au ${esc(r.ct)}.${CT()?'<br>'+ctLine():''}</div>${waBtn(r)}<div class="acts"><button class="btn alt" data-cancel="${r.id}">Annuler la demande</button></div>`;
  else if(r.k==='constat')body=`<div class="tip">Artisan envoyé : ${artLineC(r)}<br>Passage prévu : <b>${esc(r.visite)}</b>. Il constate la panne et nous transmet son rapport ; nous vous envoyons ensuite le devis ici. Rien n'est engagé avant votre accord.</div><div class="acts"><button class="btn alt" data-cancel="${r.id}">Annuler la demande</button></div>`;
  else if(r.k==='devis')body=`${r.rap?`<div class="tip"><b>Panne constatée :</b> ${esc(r.rap.panne)}</div>`:''}${devisHtml(r)}${r.art?`<p class="meta">Artisan : ${artLineC(r)}${CT()?' · '+ctLine():''}</p>`:''}
   <div class="acts"><button class="btn alt" data-ko="${r.id}">Refuser</button><button class="btn" style="background:var(--ok)" data-ok="${r.id}">Valider ${D?'l\'offre':'le devis'}</button></div>`;
@@ -636,7 +643,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
   client={n:cn,t:ct,q:draft.q,adr:draft.adr};sv('ad_client',client);
   const r={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),s:cur,pb:draft.pb,desc:draft.desc,q:draft.q,adr:draft.adr,when:when(draft),photo:draft.photo||'',cn,ct,k:'acc',t:Date.now()};
   r.uid=me.id||null;reqs.push(r);mine.push(r.id);sv('ad_mine',mine);seen[r.id]='acc';sv('ad_seen',seen);put(r);draft={};
-  modal(`<h2>Demande acceptée</h2><p>Merci ${esc(cn)}. Notre équipe choisit l'artisan qui convient et vous appelle au <b>${esc(ct)}</b>.</p><p class="meta">${DIRECT.includes(r.s)?'Vous recevrez ensuite une offre de prix à valider.':'L\'artisan constate la panne, puis vous recevez le devis à valider. Les travaux ne commencent qu\'après votre accord.'}</p><button class="btn" data-close-go="reqs">Suivre ma demande</button>`)}
+  modal(`<h2>Demande acceptée</h2><p>Merci ${esc(cn)}. Notre équipe choisit l'artisan qui convient et vous appelle au <b>${esc(ct)}</b>.</p><p class="meta">${DIRECT.includes(r.s)?'Vous recevrez ensuite une offre de prix à valider.':'L\'artisan constate la panne, puis vous recevez le devis à valider. Les travaux ne commencent qu\'après votre accord.'}</p>${waAllo(r)?'<p class="meta" style="margin-bottom:0"><b>Pour être traité plus vite</b>, prévenez-nous aussi sur WhatsApp : le message est déjà prêt, il suffit de l\'envoyer.</p>'+waBtn(r):''}<button class="btn${waAllo(r)?' alt':''}" data-close-go="reqs">Suivre ma demande</button>`)}
  else if(t.id==='tf'){const ss=readBoxes(t,'ts');if(!ss.length)return toast('Cochez au moins un service');const a={id:'a'+Date.now().toString(36),n:v('#tn'),ph:v('#tp'),s:ss[0],ss,q:v('#tq'),code:newCode()};team.push(a);putTeam(a);render();toast('Artisan ajouté')}
  else if(t.id==='af'){const r=R(t.dataset.id),D=DIRECT.includes(r.s),n=v('#an'),ph=v('#at');let a=team.find(x=>x.n.toLowerCase()===n.toLowerCase()&&x.ph.replace(/\D/g,'')===ph.replace(/\D/g,''));
   if(!a){a={id:'a'+Date.now().toString(36),n,ph,s:r.s,ss:[r.s],q:r.q,code:newCode()};team.push(a);putTeam(a)}
@@ -723,7 +730,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='37';
+const APP_V='38';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);

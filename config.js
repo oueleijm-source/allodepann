@@ -7,6 +7,9 @@ window.ALLO_CONFIG = {
   contact: "07 13 69 35 88 / 07 48 34 52 68",
   pay: ["Wave", "Orange Money"],
 
+  // Numéro WhatsApp qui reçoit l'alerte du client après chaque nouvelle demande
+  whatsapp: "07 48 34 52 68",
+
   // Base de données partagée (projet Firebase allodepann-8a517)
   firebase: {
     apiKey: "AIzaSyApm-pKI79IyNue-q4gzEs1JWVJEjqPqJI",
