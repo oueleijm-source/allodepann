@@ -87,6 +87,8 @@ nav .n{position:absolute;top:2px;left:55%;background:var(--red);color:#fff;borde
 .toast.on{opacity:1}
 .prev{max-width:100%;max-height:160px;border-radius:12px;margin-top:8px;display:block}
 .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.ph{display:none}
+@media print{nav,.toast,.modal,.noprint{display:none!important}body,.app{background:#fff!important;color:#000!important}.app{padding:0!important;max-width:none!important}.ph{display:block}.card{break-inside:avoid;border-color:#999!important;background:#fff!important}.meta{color:#333!important}body.p1 .hc:not(.pr),body.p1 .noone{display:none!important}}
 </style>
 </head>
 <body>
@@ -96,6 +98,7 @@ nav .n{position:absolute;top:2px;left:55%;background:var(--red);color:#fff;borde
 <nav id="nav">
   <button data-v="home"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
   <button data-v="reqs"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Demandes<span class="n" id="nb" hidden></span></button>
+  <button data-v="hist"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historique</button>
   <button data-v="art"><svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg>Artisan<span class="n" id="nr" hidden></span></button>
   <button data-v="admin"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></svg>Gestion<span class="n" id="na" hidden></span></button>
 </nav>
@@ -349,9 +352,8 @@ const artLineC=r=>r.art?`<b>${esc(prenom(r.art.n))}</b>`:'';
 const artLine=r=>r.art?`<b>${esc(r.art.n)}</b> · ${telA(r.art.ph)}`:'';
 
 function reqList(){
- const L=reqs.filter(r=>mineF(r)&&(tab==='open'?open(r):!open(r))).slice().reverse();
- return `<div class="wrap"><h2 style="margin:6px 0 14px">Mes demandes</h2>
- <div class="tabs"><button class="chip${tab==='open'?' on':''}" data-tab="open">En cours</button><button class="chip${tab==='done'?' on':''}" data-tab="done">Terminées</button></div>
+ const L=reqs.filter(r=>mineF(r)&&open(r)).slice().reverse(),nh=myHist().length;
+ return `<div class="wrap"><h2 style="margin:6px 0 14px">Mes demandes en cours</h2>
  ${L.length?L.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let body='';
  if(r.k==='acc')body=`<div class="tip">Demande acceptée. Notre équipe choisit l'artisan et vous appelle au ${esc(r.ct)}.${CT()?'<br>'+ctLine():''}</div><div class="acts"><button class="btn alt" data-cancel="${r.id}">Annuler la demande</button></div>`;
  else if(r.k==='constat')body=`<div class="tip">Artisan envoyé : ${artLineC(r)}<br>Passage prévu : <b>${esc(r.visite)}</b>. Il constate la panne et nous transmet son rapport ; nous vous envoyons ensuite le devis ici. Rien n'est engagé avant votre accord.</div><div class="acts"><button class="btn alt" data-cancel="${r.id}">Annuler la demande</button></div>`;
@@ -363,7 +365,23 @@ function reqList(){
  else body=`<div class="tip">Vous avez refusé le devis. Notre équipe vous recontacte pour vous proposer une autre solution.</div>`;
  return `<div class="card"><div class="row"><b>${s.n}</b><span class="badge ${bcls(r.k)}">${LBL(r.k,r.s)}</span></div>
  <div class="meta">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div><div class="meta">${esc(r.q)} · ${esc(r.when)}</div>${steps(r)}${body}</div>`}).join('')
- :`<p class="empty">${tab==='open'?'Aucune demande en cours.<br>Choisissez un service sur l\'accueil.':'Aucune demande terminée pour l\'instant.'}</p>`}</div>`}
+ :'<p class="empty">Aucune demande en cours.<br>Choisissez un service sur l\'accueil.</p>'}${nh?`<button class="btn alt" data-go="hist">Voir mon historique (${nh})</button>`:''}</div>`}
+
+/* ---------- Historique du client : demandes terminées ou annulées, gardées sur le téléphone ---------- */
+function myHist(){const o=ld('ad_myhist',{});let ch=false;
+ reqs.filter(r=>mineF(r)&&!open(r)).forEach(r=>{const c=clean({...r,photo:''});if(JSON.stringify(o[r.id])!==JSON.stringify(c)){o[r.id]=c;ch=true}});
+ if(ch)sv('ad_myhist',o);return Object.values(o).sort((a,b)=>hEnd(b)-hEnd(a))}
+function histC(){const L=myHist(),dd=t=>t?new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'';
+ return `<div class="wrap"><div class="ph"><h2 style="margin:0">AlloDépann</h2><p class="meta" style="margin:2px 0 10px">Historique de mes demandes${client&&client.n?' · '+esc(client.n):''}${CT()?' · Contact '+esc(CT()):''} · imprimé le ${dd(Date.now())}</p></div>
+ <h2 style="margin:6px 0 4px" class="noprint">Mon historique</h2><p class="meta noprint" style="margin:0 0 6px">Vos demandes terminées ou annulées. Vous pouvez les imprimer ou les enregistrer en PDF.</p>
+ ${L.length?`<button class="btn or noprint" data-hprint="">Imprimer tout l'historique</button>`+L.map(r=>{const s=svc(r.s)||{n:r.s},ok=r.k==='fini';
+  return `<div class="card hc" data-hid="${r.id}"><div class="row"><b>${esc(s.n)}</b><span class="badge ${ok?'':'r'}">${ok?'Terminée':'Annulée'}</span></div>
+  <div class="meta">N° ${esc(r.id.toUpperCase())} · demandée le ${dd(r.t)} · ${ok?'terminée':'annulée'} le ${dd(hEnd(r))}</div>
+  <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div><div class="meta">${esc(r.q)}${r.adr?' · '+esc(r.adr):''}${r.art?' · Artisan : '+esc(prenom(r.art.n)):''}</div>
+  ${ok&&r.dv&&r.dv.length?devisHtml(r):''}
+  ${ok?(r.note?`<p class="meta">Votre note : ${'★'.repeat(r.note)}${'☆'.repeat(5-r.note)}</p>`:`<p class="meta noprint">Notez l'artisan :</p><div class="stars noprint" data-rate="${r.id}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} étoile${n>1?'s':''}">★</button>`).join('')}</div>`):`<p class="meta">Motif : ${esc(r.motif||'annulée à votre demande')}</p>`}
+  <button class="btn alt noprint" data-hprint="${r.id}">Imprimer cette demande</button></div>`}).join('')
+ :'<p class="empty">Aucune demande terminée pour l\'instant.<br>Vos demandes apparaissent ici une fois terminées ou annulées.</p>'}</div>`}
 
 function admin(){
  const com=reqs.filter(r=>['travaux','fini'].includes(r.k)&&r.fin).reduce((x,r)=>x+r.fin.com,0);
@@ -587,7 +605,7 @@ function assignForm(r){
 
 function render(){
  if(view==='admin'&&!canAdmin())view='home';const canArt=canAdmin()||(artLock&&!!meArt);if(view==='art'&&!canArt)view='home';pending=false;document.querySelector('[data-v=admin]').hidden=!canAdmin();document.querySelector('[data-v=art]').hidden=!canArt;
- app.innerHTML=view==='home'?home():view==='service'?service():view==='reqs'?reqList():view==='art'?artV():admin();
+ app.innerHTML=view==='home'?home():view==='service'?service():view==='reqs'?reqList():view==='hist'?histC():view==='art'?artV():admin();
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===(view==='service'?'home':view)));
  const q=document.getElementById('q');if(q){q.oninput=()=>{filter=q.value;const p=q.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)}}
  const f=document.getElementById('f');if(f){
@@ -638,6 +656,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.w){draft.w=d.w;t.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===t));document.getElementById('dt').style.display=d.w==='date'?'':'none'}
  else if(d.closeGo){close();tab='open';go(d.closeGo)}
  else if(d.tab){tab=d.tab;render()}
+ else if(t.hasAttribute('data-hprint')){const id=d.hprint;document.querySelectorAll('.hc.pr').forEach(x=>x.classList.remove('pr'));if(id){const c=document.querySelector('.hc[data-hid="'+id+'"]');if(c)c.classList.add('pr');document.body.classList.add('p1')}const end=()=>{document.body.classList.remove('p1');window.removeEventListener('afterprint',end)};window.addEventListener('afterprint',end);setTimeout(()=>window.print(),50)}
  else if(d.hper){hper=d.hper;render()}
  else if(t.hasAttribute('data-hcsv')){const f=histCsv(),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Fichier téléchargé : ouvrez-le avec Excel ou Google Sheets')}
  else if(t.hasAttribute('data-hshare')){const f=histCsv();if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Historique AlloDépann'}).catch(()=>{});else toast('Partage impossible sur ce téléphone : utilisez Exporter')}
@@ -658,7 +677,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.gcancel){const r=R(d.gcancel);modal(`<form id="gx" data-id="${r.id}"><h2>Annuler la demande</h2><p class="meta">${esc(svc(r.s).n)} · ${esc(r.cn)}${r.art?' · artisan '+esc(r.art.n):''}</p><label class="l" for="gxm">Motif</label><select id="gxm" required><option value="">Choisir…</option>${['Le client a changé d\'avis','Problème réglé autrement','Prix jugé trop élevé','Artisan indisponible','Demande en double / erreur','Autre'].map(m=>`<option>${m}</option>`).join('')}</select><label class="l" for="gxt">Précisions (facultatif)</label><input type="text" id="gxt" placeholder="Ex. : appelé le 02/12 à 22 h"><button class="btn" style="background:var(--red)" type="submit">Confirmer l'annulation</button><button type="button" class="btn alt" data-x>Retour</button></form>`)}
  else if(d.artok){const r=R(d.artok),as=ld('ad_artseen',{});as[r.id]=r.k+':'+(r.rev||0);sv('ad_artseen',as);forceStep=false;close();go('art');setTimeout(stepCheck,300)}
  else if(d.stepok){const r=R(d.stepok);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();tab='open';go('reqs');setTimeout(stepCheck,300)}
- else if(d.stepnote){const r=R(d.sid);r.note=+d.stepnote;put(r);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();tab='done';go('reqs');toast('Merci pour votre note');setTimeout(stepCheck,300)}
+ else if(d.stepnote){const r=R(d.sid);r.note=+d.stepnote;put(r);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();go('hist');toast('Merci pour votre note');setTimeout(stepCheck,300)}
  else if(t.hasAttribute('data-gerant')){askCode()}
  else if(t.hasAttribute('data-pushon')){pushOn()}
  else if(t.hasAttribute('data-ptest')){const a=team.find(x=>x.id===t.dataset.ptest);t.disabled=true;pushTo(a.id,'Test AlloDépann','Les notifications fonctionnent ✓','test').then(n=>toast(n?'Notification envoyée à '+a.n:a.n+' n\'a pas activé les notifications')).catch(()=>toast('Échec : vérifiez la clé du compte de service')).finally(()=>t.disabled=false)}
@@ -681,17 +700,17 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.okc){const r=R(d.okc);r.k='travaux';put(r);close();render();toast(DIRECT.includes(r.s)?'Offre validée':'Devis validé : les travaux peuvent commencer')}
  else if(d.ko){modal(`<h2>Refuser ce devis&nbsp;?</h2><p class="meta">Notre équipe vous recontactera pour une autre solution.</p><button class="btn" style="background:var(--red)" data-koc="${d.ko}">Oui, refuser</button><button class="btn alt" data-x>Non</button>`)}
  else if(d.koc){const r=R(d.koc);r.k='refus';put(r);close();render();toast('Devis refusé : nous vous recontactons')}
- else if(d.fin){const r=R(d.fin);r.k='fini';put(r);if(view==='reqs')tab='done';render();toast('Terminé')}
+ else if(d.fin){const r=R(d.fin);r.k='fini';put(r);render();toast('Terminé : retrouvez-la dans l\'Historique')}
  else if(d.cancel&&R(d.cancel)&&R(d.cancel).k!=='acc'){const r=R(d.cancel);modal(`<h2>Annulation impossible</h2><p>Un artisan est déjà en route chez vous : cette demande ne peut plus être annulée.</p><p class="meta">Pour tout changement, appelez AlloDépann${CT()?' au '+telA(CT()):''}.</p><button class="btn" data-x>J'ai compris</button>`)}
  else if(d.cancel){modal(`<h2>Annuler cette demande&nbsp;?</h2><button class="btn" style="background:var(--red)" data-confirm="${d.cancel}">Oui, annuler</button><button class="btn alt" data-x>Non, garder</button>`)}
  else if(d.confirm){const r=R(d.confirm);if(!r)return close();modal(`<h2>Êtes-vous sûr d'annuler&nbsp;?</h2><p>Votre demande « ${esc(svc(r.s).n)} » sera annulée définitivement.</p><button class="btn" style="background:var(--red)" data-confirm2="${r.id}">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder ma demande</button>`)}
  else if(d.confirm2){reqs=reqs.filter(x=>x.id!==d.confirm2);del(d.confirm2);close();render();toast('Demande annulée')}
  else if(d.x!==undefined){close()}
- else if(d.n&&t.closest('[data-rate]')){const r=R(t.closest('[data-rate]').dataset.rate);r.note=+d.n;put(r);render();toast('Merci pour votre note')}
+ else if(d.n&&t.closest('[data-rate]')){const r=R(t.closest('[data-rate]').dataset.rate);if(!r)return toast('Cette demande n\'est plus modifiable');r.note=+d.n;put(r);render();toast('Merci pour votre note')}
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='34';
+const APP_V='35';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
