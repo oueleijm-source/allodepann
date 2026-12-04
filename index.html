@@ -363,7 +363,7 @@ const waAllo=r=>{const n=CONF.whatsapp||'';if(!n)return'';const s=svc(r.s);retur
 • Lieu : ${r.q}${r.adr?' ('+r.adr+')':''}
 • Quand : ${r.when}
 • Nom : ${r.cn} – ${r.ct}`)};
-const waBtn=r=>waAllo(r)?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waAllo(r)}" target="_blank" rel="noopener">Prévenir AlloDépann sur WhatsApp</a>`:'';
+const waBtn=r=>waAllo(r)?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waAllo(r)}" target="_blank" rel="noopener" data-wa="${r.id}">Prévenir AlloDépann sur WhatsApp</a>`:'';
 const ctLine=()=>CT()?`Contact AlloDépann : ${telA(CT())}`:'';
 const payBox=()=>CT()&&PAY()?`<div class="sum" style="margin-top:10px;border-color:var(--ok)"><b>Paiement</b><br>Payez AlloDépann par <b>${esc(PAY())}</b> au ${CT().split('/').map(x=>`<b style="white-space:nowrap">${esc(x.trim())}</b>`).join(' ou ')}.<br><span class="meta">Ne payez pas l'artisan directement : tous les paiements se font à AlloDépann.</span></div>`:'';
 const prenom=n=>String(n||'').trim().split(/\s+/)[0];
@@ -436,7 +436,7 @@ function admin(){
  <div class="meta"><b style="color:var(--ink)">${esc(r.cn)}</b> · ${telA(r.ct)}</div>
  <div class="meta">${esc(r.q)}${r.adr?' · '+esc(r.adr):''} · ${esc(r.when)}</div>
  <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div>
- ${r.photo?`<img class="prev" src="${r.photo}" alt="Photo envoyée par le client">`:''}
+ ${r.photo?`<img class="prev" src="${r.photo}" alt="Photo envoyée par le client">`:''}${CONF.whatsapp?waInfo(r):''}
  ${r.art?`<p class="meta">Artisan : ${artLine(r)}${r.visite?' · passage '+esc(r.visite):''}</p>`:''}${act}</div>`}).join('')
  :'<p class="empty">Rien ici pour le moment.</p>'}
  <p class="note">${dbNote()}</p>${fbMode?'<button class="btn alt" data-logout>Quitter l\'espace gérant</button>':''}</div>`}
@@ -452,6 +452,7 @@ const telK=p=>String(p||'').replace(/\D/g,'').slice(-10);
 function grp(L,key,lab){const m=new Map();L.forEach(h=>{const k=key(h);if(!k)return;const g=m.get(k)||{l:lab?lab(h):k,n:0,ok:0,ko:0,ca:0,com:0,art:0,nt:0,ns:0};g.n++;if(h.k==='fini'){g.ok++;g.ca+=hTot(h);g.com+=h.fin?h.fin.com:0;g.art+=h.fin?h.fin.art:0}else g.ko++;if(h.note){g.nt++;g.ns+=h.note}m.set(k,g)});return[...m.values()].sort((a,b)=>b.n-a.n||b.ca-a.ca)}
 const nMoy=g=>g.nt?(g.ns/g.nt).toFixed(1).replace('.',',')+' ★':'–';
 function hTable(title,rows,cols){if(!rows.length)return'';return `<div class="card"><h3 style="margin:0 0 6px">${title}</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr>${cols.map((c,i)=>`<th style="text-align:${i?'right':'left'};color:var(--mute);font-weight:500;padding:3px 4px;white-space:nowrap">${c[0]}</th>`).join('')}</tr>${rows.map(g=>`<tr style="border-top:1px solid var(--line)">${cols.map((c,i)=>`<td style="text-align:${i?'right':'left'};padding:4px;${i?'white-space:nowrap':''}">${c[1](g)}</td>`).join('')}</tr>`).join('')}</table></div></div>`}
+const WA0=Date.UTC(2026,11,4,20,0);
 function histView(){
  const L=hList(),ok=L.filter(h=>h.k==='fini'),ko=L.filter(h=>h.k==='annule'),ca=ok.reduce((x,h)=>x+hTot(h),0),com=ok.reduce((x,h)=>x+(h.fin?h.fin.com:0),0),nt=ok.filter(h=>h.note),nm=nt.length?(nt.reduce((x,h)=>x+h.note,0)/nt.length).toFixed(1).replace('.',','):'–';
  const box=(l,v)=>`<div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">${l}</div><b style="font-size:17px;white-space:nowrap">${v}</b></div>`;
@@ -467,14 +468,16 @@ function histView(){
  ${hTable('Besoins les plus demandés',grp(L,h=>h.pb?h.s+'|'+h.pb:'',h=>h.pb+' ('+(svc(h.s)?svc(h.s).n:h.s)+')').slice(0,10),[['Besoin',g=>esc(g.l)],...C.slice(1)])}
  ${hTable('Quartiers',grp(L,h=>h.q),[['Quartier',g=>esc(g.l)],...C.slice(1),['CA',F('ca')]])}
  ${hTable('Clients fidèles',grp(L,h=>telK(h.ct),h=>h.cn+' · '+h.ct).filter(g=>g.n>1).slice(0,10),[['Client',g=>esc(g.l)],...C.slice(1),['CA',F('ca')]])}
+ ${CONF.whatsapp&&L.some(h=>h.t>=WA0)?(()=>{const W=L.filter(h=>h.t>=WA0),n=W.length,c=W.filter(h=>h.waT).length,rc=W.filter(h=>h.waR).length,au=W.filter(h=>h.waR&&h.waR.autre).length,pc=x=>n?Math.round(x/n*100)+' %':'–';
+  return `<div class="card"><h3 style="margin:0 0 6px">Alerte WhatsApp des clients</h3><div style="display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;font-size:14px"><span>Demandes</span><b>${n}</b><span></span><span>Bouton WhatsApp touché</span><b>${c}</b><span class="meta">${pc(c)}</span><span>WhatsApp reçu</span><b>${rc}</b><span class="meta">${pc(rc)}</span><span>Reçu d'un autre numéro</span><b>${au}</b><span class="meta">${pc(au)}</span><span>Touché mais pas reçu</span><b>${W.filter(h=>h.waT&&!h.waR).length}</b><span></span></div><p class="meta" style="margin:8px 0 0">« Reçu » est compté quand vous touchez « J'ai reçu son WhatsApp » sur la demande. Seules les demandes envoyées depuis le 04/12/2026 à 20 h sont comptées.</p></div>`})():''}
  ${hTable('Motifs d\'annulation',grp(ko,h=>h.motif||'Annulée par le client'),[['Motif',g=>esc(g.l)],['Nb',g=>g.n]])}
  ${L.length?`<div class="card"><h3 style="margin:0 0 6px">Dernières demandes</h3>${L.slice(0,40).map(h=>`<div style="border-top:1px solid var(--line);padding:6px 0;font-size:14px"><div class="row"><span><b>${esc(svc(h.s)?svc(h.s).n:h.s)}</b> · ${esc(h.cn)}</span><span class="badge ${h.k==='fini'?'g':'r'}">${h.k==='fini'?'Terminée':'Annulée'}</span></div><div class="meta" style="font-size:13px">${dFr(hEnd(h))} · ${esc(h.q)}${h.art?' · '+esc(h.art.n):''}${h.k==='fini'?' · '+fmt(hTot(h)):''}${h.note?' · '+h.note+' ★':''}${h.motif?' · '+esc(h.motif):''}${h.delT?' · retirée de la liste':''}</div></div>`).join('')}${L.length>40?`<p class="meta">… et ${L.length-40} autres dans le fichier exporté.</p>`:''}</div>`:''}
  </div>`}
 function histCsv(){
  const q=v=>{v=v==null?'':String(v);return /[";\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},tx=v=>v?'="'+String(v).replace(/"/g,'')+'"':'',hrs=(a,b)=>a&&b?Math.round((b-a)/36e5*10)/10:'';
- const H=['N°','Date demande','Date fin ou annulation','Statut','Service','Famille','Besoin','Description','Quartier','Secteur','Adresse','Client','Téléphone client','Artisan','Téléphone artisan','Matériel (FCFA)','Main-d\'œuvre (FCFA)','Total client (FCFA)','Commission (FCFA)','Part artisan (FCFA)','Note (sur 5)','Motif annulation','Précisions annulation','Annulée à l\'étape','Devis refusés','Délai demande › fin (heures)','Retirée de la liste'];
+ const H=['N°','Date demande','Date fin ou annulation','Statut','Service','Famille','Besoin','Description','Quartier','Secteur','Adresse','Client','Téléphone client','Artisan','Téléphone artisan','Matériel (FCFA)','Main-d\'œuvre (FCFA)','Total client (FCFA)','Commission (FCFA)','Part artisan (FCFA)','Note (sur 5)','Motif annulation','Précisions annulation','Annulée à l\'étape','Devis refusés','Délai demande › fin (heures)','Retirée de la liste','WhatsApp touché','WhatsApp reçu','WhatsApp autre numéro'];
  const rows=hList().map(h=>{const ev=h.ev||[],at=k=>(ev.find(x=>x.k===k)||{}).t,f=h.fin||{},fam=(FAM.find(([,ids])=>ids.includes(h.s))||[''])[0];
-  return[h.id.toUpperCase(),dFr(h.t),dFr(hEnd(h)),h.k==='fini'?'Terminée':'Annulée',svc(h.s)?svc(h.s).n:h.s,fam,h.pb,h.desc,h.q,sect(h.q),h.adr,h.cn,tx(h.ct),h.art&&h.art.n,tx(h.art&&h.art.ph),h.k==='fini'?f.mat||0:'',h.k==='fini'?(f.mo||0)+(f.dep||0):'',h.k==='fini'?hTot(h):'',h.k==='fini'?f.com||0:'',h.k==='fini'?f.art||0:'',h.note,h.motif,h.motifTxt,h.k==='annule'&&h.prevK?LBL(h.prevK,h.s):'',ev.filter(x=>x.k==='refus').length||'',h.k==='fini'?hrs(h.t,at('fini')):'',h.delT?'oui':''].map(q).join(';')});
+  return[h.id.toUpperCase(),dFr(h.t),dFr(hEnd(h)),h.k==='fini'?'Terminée':'Annulée',svc(h.s)?svc(h.s).n:h.s,fam,h.pb,h.desc,h.q,sect(h.q),h.adr,h.cn,tx(h.ct),h.art&&h.art.n,tx(h.art&&h.art.ph),h.k==='fini'?f.mat||0:'',h.k==='fini'?(f.mo||0)+(f.dep||0):'',h.k==='fini'?hTot(h):'',h.k==='fini'?f.com||0:'',h.k==='fini'?f.art||0:'',h.note,h.motif,h.motifTxt,h.k==='annule'&&h.prevK?LBL(h.prevK,h.s):'',ev.filter(x=>x.k==='refus').length||'',h.k==='fini'?hrs(h.t,at('fini')):'',h.delT?'oui':'',h.waT?(h.waN||1)+' fois':'non',h.waR?'oui':'non',h.waR&&h.waR.autre?tx(h.waR.autre==='?'?'oui':h.waR.autre):''].map(q).join(';')});
  return new File(['\ufeff'+[H.join(';'),...rows].join('\r\n')],'allodepann-historique-'+new Date().toISOString().slice(0,10)+'.csv',{type:'text/csv'})}
 function finHtml(r){if(!r.fin)return'';const f=r.fin;
  return `<div class="row meta" style="margin-top:8px"><span>Part artisan</span><span style="white-space:nowrap">${fmt(f.art)}</span></div><div class="row" style="color:var(--ok);font-weight:600"><span>Commission</span><span style="white-space:nowrap">${fmt(f.com)}</span></div>`}
@@ -657,6 +660,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
   r.rap={panne:v('#rp'),mat:readMat(),mn,mx,dur:v('#rd'),t:Date.now()};put(r);close();render();toast('Constat envoyé au gérant')}
  else if(t.id==='mf'){const c=calcM();if(!c.mo&&!c.mat)return toast('Indiquez au moins la main-d\'œuvre');const r=c.r;
   const upd=r.k==='devis';r.dv=buildDv(c);r.fin={mat:c.mat,mo:c.mo,dep:c.dep,com:c.com,art:c.art,total:c.total};r.mf={mats:c.mats,mo:c.mo,dep:c.dep,cmo:c.cmo,cmat:c.cmat};r.k='devis';r.rev=(r.rev||0)+1;put(r);close();render();toast(upd?'Devis modifié : le client est prévenu':'Devis envoyé au client')}
+ else if(t.id==='wr'){const r=R(t.dataset.id),o=(t.querySelector('input[name=wo]:checked')||{}).value;r.waR={t:Date.now(),autre:o==='autre'?(v('#wan')||'?'):''};put(r);close();render();toast('WhatsApp noté')}
  else if(t.id==='gx'){const r=R(t.dataset.id),m=v('#gxm');if(!m)return toast('Choisissez un motif');gxPend={id:r.id,m,txt:v('#gxt')};
   modal(`<h2>Êtes-vous sûr d'annuler&nbsp;?</h2><p>La demande « ${esc(svc(r.s).n)} » de ${esc(r.cn)} sera annulée.<br>Motif : <b>${esc(m)}</b></p><p class="meta">Le client${r.art?' et l\'artisan':''} seront prévenus. Cette action ne peut pas être annulée.</p><button class="btn" style="background:var(--red)" data-gxok="1">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder la demande</button>`)}
  else if(t.id==='te'){const a=team.find(x=>x.id===t.dataset.id);if(!a)return close();
@@ -667,6 +671,11 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
 });
 
 let logoTaps=[],gxPend=null;document.addEventListener('click',e=>{const ax=e.target.closest('a[data-x]');if(ax){setTimeout(close,300);return}if(e.target.closest('[data-logo]')){const n=Date.now();logoTaps=logoTaps.filter(x=>n-x<3000);logoTaps.push(n);if(logoTaps.length>=5){logoTaps=[];canAdmin()?go('admin'):askCode()}return}});
+document.addEventListener('click',e=>{const a=e.target.closest('a[data-wa]');if(!a)return;const r=R(a.dataset.wa);if(!r)return;r.waT=r.waT||Date.now();r.waN=(r.waN||0)+1;put(r)});
+const waInfo=r=>{const h=x=>new Date(x).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+ const a=r.waT?`bouton touché ${r.waN>1?r.waN+' fois, ':''}le ${h(r.waT)}`:'bouton non touché';
+ const b=r.waR?(r.waR.autre?`reçu d'un autre numéro (${esc(r.waR.autre)})`:'reçu du numéro de la demande'):(r.waT?'réception non confirmée':'');
+ return `<div class="meta" style="font-size:13px;margin-top:6px">WhatsApp client : ${a}${b?' · '+b:''}${r.k!=='fini'&&r.k!=='annule'?` <button class="chip" style="padding:2px 10px;min-height:0" data-warec="${r.id}">${r.waR?'Modifier':'J\'ai reçu son WhatsApp'}</button>`:''}</div>`};
 document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]');if(!t)return;const d=t.dataset;
  if(d.v){go(d.v)}
  else if(d.s){draft={};go('service',d.s)}
@@ -694,6 +703,12 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.gdelc){const r=R(d.gdelc);if(!r)return close();modal(`<h2>Êtes-vous sûr de supprimer&nbsp;?</h2><p>La demande « ${esc(svc(r.s).n)} » de ${esc(r.cn)} sera supprimée pour tout le monde.</p><p class="meta">Cette action est définitive et ne peut pas être annulée.</p><button class="btn" style="background:var(--red)" data-gdelok="${r.id}">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder</button>`)}
  else if(d.gdelok){const r=R(d.gdelok);if(r)archive(r,{delT:Date.now()});reqs=reqs.filter(x=>x.id!==d.gdelok);del(d.gdelok);close();render();toast('Demande supprimée')}
  else if(d.gcancel){const r=R(d.gcancel);modal(`<form id="gx" data-id="${r.id}"><h2>Annuler la demande</h2><p class="meta">${esc(svc(r.s).n)} · ${esc(r.cn)}${r.art?' · artisan '+esc(r.art.n):''}</p><label class="l" for="gxm">Motif</label><select id="gxm" required><option value="">Choisir…</option>${['Le client a changé d\'avis','Problème réglé autrement','Prix jugé trop élevé','Artisan indisponible','Demande en double / erreur','Autre'].map(m=>`<option>${m}</option>`).join('')}</select><label class="l" for="gxt">Précisions (facultatif)</label><input type="text" id="gxt" placeholder="Ex. : appelé le 02/12 à 22 h"><button class="btn" style="background:var(--red)" type="submit">Confirmer l'annulation</button><button type="button" class="btn alt" data-x>Retour</button></form>`)}
+ else if(d.warec){const r=R(d.warec);modal(`<form id="wr" data-id="${r.id}"><h2>WhatsApp du client</h2><p class="meta">${esc(r.cn)} · ${telA(r.ct)}</p><label class="l">Le message vient de :</label>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="radio" name="wo" value="meme" ${!r.waR||!r.waR.autre?'checked':''}> Ce même numéro</label>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="radio" name="wo" value="autre" ${r.waR&&r.waR.autre?'checked':''}> Un autre numéro</label>
+  <input type="tel" id="wan" placeholder="Autre numéro (facultatif)" value="${esc(r.waR&&r.waR.autre&&r.waR.autre!=='?'?r.waR.autre:'')}" style="margin-top:8px">
+  <button class="btn or" type="submit">Enregistrer</button>${r.waR?'<button type="button" class="btn alt" data-waclr="'+r.id+'">Pas reçu finalement</button>':''}<button type="button" class="btn alt" data-x>Annuler</button></form>`)}
+ else if(d.waclr){const r=R(d.waclr);delete r.waR;put(r);close();render()}
  else if(d.gerok||d.gerlater){forceStep=false;close();if(d.gerok){atab='dem';afil='todo';go('admin')}setTimeout(stepCheck,400)}
  else if(d.artok){const r=R(d.artok),as=ld('ad_artseen',{});as[r.id]=r.k+':'+(r.rev||0);sv('ad_artseen',as);forceStep=false;close();go('art');setTimeout(stepCheck,300)}
  else if(d.stepok){const r=R(d.stepok);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();tab='open';go('reqs');setTimeout(stepCheck,300)}
@@ -730,7 +745,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='38';
+const APP_V='39';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
