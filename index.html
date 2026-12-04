@@ -173,6 +173,7 @@ const LBL=(k,s)=>({acc:'Acceptée',constat:'Artisan envoyé',devis:DIRECT.includ
 const fmt=n=>n.toLocaleString('fr-FR')+' FCFA';
 const tot=r=>(r.dv||[]).reduce((x,l)=>x+l.a,0);
 const open=r=>!['fini','annule'].includes(r.k);
+const RL=r=>!r.test,testOn=()=>ld('ad_testmode','')==='1';
 const todo=r=>r.k==='acc'||r.k==='refus'||(r.k==='constat'&&!!r.rap);
 const ld=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Mémoire du téléphone pleine')}};
@@ -188,7 +189,7 @@ const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.class
 const modal=h=>{document.getElementById('sheet').innerHTML=h;document.getElementById('modal').classList.add('on')};
 const close=()=>{document.getElementById('modal').classList.remove('on');if(typeof forceStep!=='undefined')forceStep=false;if(pending){pending=false;render()}setTimeout(()=>{if(typeof stepCheck==='function')stepCheck()},400)};
 let forceUpd=false,forceStep=false,seen=Object.fromEntries(Object.entries(ld('ad_seen',{})).map(([k,v])=>[k,String(v).includes(':')?v:String(v).replace('?','')+':0'+(String(v).endsWith('?')?'?':'')]));document.getElementById('modal').onclick=e=>{if(e.target.id==='modal'&&!forceUpd&&!forceStep)close()};
-const badge=()=>{[['nb',reqs.filter(r=>open(r)&&mineF(r)).length],['na',canAdmin()?reqs.filter(todo).length:0],['nr',reqs.filter(r=>r.art&&r.art.id===meArt&&((r.k==='constat'&&!r.rap)||r.k==='travaux'||(r.k==='devis'&&DIRECT.includes(r.s)))).length]].forEach(([id,n])=>{const b=document.getElementById(id);b.hidden=!n;b.textContent=n})};
+const badge=()=>{[['nb',reqs.filter(r=>open(r)&&mineF(r)).length],['na',canAdmin()?reqs.filter(r=>RL(r)&&todo(r)).length:0],['nr',reqs.filter(r=>r.art&&r.art.id===meArt&&((r.k==='constat'&&!r.rap)||r.k==='travaux'||(r.k==='devis'&&DIRECT.includes(r.s)))).length]].forEach(([id,n])=>{const b=document.getElementById(id);b.hidden=!n;b.textContent=n})};
 let db=null,me={id:null,owner:false},mine=ld('ad_mine',[]),dbState='local',pending=false;
 const clean=o=>JSON.parse(JSON.stringify(o));
 const persistLocal=()=>{sv('ad_reqs4',reqs);sv('ad_team',team);sv('ad_cfg',cfg)};
@@ -283,7 +284,7 @@ function gerCheck(){
  gs[K(r)]=1;const keep=new Set(reqs.map(x=>K(x)));Object.keys(gs).forEach(k=>{if(!keep.has(k))delete gs[k]});sv('ad_gseen',gs);
  const s=svc(r.s),e=gEv(r),n=reqs.filter(todo).length,T={acc:'Nouvelle demande',rap:'Constat reçu : devis à établir',refus:'Devis refusé par le client',ok:'Devis validé par le client',cx:'Demande annulée par le client'}[e];
  forceStep=true;ding();
- modal(`<h2>${T}</h2><p><b>${esc(s?s.n:r.s)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''} · ${esc(r.when)}${r.art?'<br>Artisan : '+esc(r.art.n):''}${e==='ok'&&r.fin?'<br>Montant : <b>'+fmt(r.fin.total)+'</b>':''}</p>${n>1?`<p class="meta">${n} demandes à traiter au total.</p>`:''}
+ modal(`<h2>${r.test?'[Essai] ':''}${T}</h2><p><b>${esc(s?s.n:r.s)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''} · ${esc(r.when)}${r.art?'<br>Artisan : '+esc(r.art.n):''}${e==='ok'&&r.fin?'<br>Montant : <b>'+fmt(r.fin.total)+'</b>':''}</p>${n>1?`<p class="meta">${n} demandes à traiter au total.</p>`:''}
  <button class="btn or" data-gerok="1">${e==='ok'||e==='cx'?'Voir dans Gestion':'Traiter maintenant'}</button><button class="btn alt" data-gerlater="1">Plus tard</button>`);return true}
 function artCheck(){
  if(!artLock||!meArt||forceUpd||forceStep||document.getElementById('modal').classList.contains('on'))return;
@@ -403,7 +404,7 @@ function histC(){const L=myHist(),dd=t=>t?new Date(t).toLocaleDateString('fr-FR'
  :'<p class="empty">Aucune demande terminée pour l\'instant.<br>Vos demandes apparaissent ici une fois terminées ou annulées.</p>'}</div>`}
 
 function admin(){
- const com=reqs.filter(r=>['travaux','fini'].includes(r.k)&&r.fin).reduce((x,r)=>x+r.fin.com,0);
+ const com=reqs.filter(r=>RL(r)&&['travaux','fini'].includes(r.k)&&r.fin).reduce((x,r)=>x+r.fin.com,0);
  const head=`<div class="wrap" style="padding-bottom:0"><h2 style="margin:6px 0 4px">Gestion</h2><p class="meta" style="margin:0 0 12px">Envoyer les artisans, établir les devis, suivre les demandes.</p>
  <div class="tabs" style="flex-wrap:wrap"><button class="chip${atab==='dem'?' on':''}" data-atab="dem">Demandes (${reqs.length})</button><button class="chip${atab==='team'?' on':''}" data-atab="team">Mes artisans (${team.length})</button><button class="chip${atab==='hist'?' on':''}" data-atab="hist">Historique</button><button class="chip${atab==='cfg'?' on':''}" data-atab="cfg">Réglages</button></div></div>`;
  if(atab==='cfg')return head+cfgView();
@@ -418,10 +419,11 @@ function admin(){
  ${team.length?team.map((a,i)=>`<div class="card"><div class="row"><b>${esc(a.n)}</b><span style="display:flex;gap:6px"><button class="chip" data-tedit="${esc(a.id)}" aria-label="Modifier ${esc(a.n)}">Modifier</button><button class="chip" data-tdel="${esc(a.id)}" aria-label="Supprimer ${esc(a.n)}">Supprimer</button></span></div><div class="meta">${esc(artLbl(a))} · ${esc(a.q)} · ${telA(a.ph)}</div>${fbMode?`<div class="row" style="margin-top:6px"><span class="meta">${pushes[a.id]&&(pushes[a.id].toks||[]).length?'🔔 Notifications activées':'🔕 Notifications non activées'}</span>${pushes[a.id]&&(pushes[a.id].toks||[]).length&&saKey()?`<button class="chip" data-ptest="${esc(a.id)}">Tester</button>`:''}</div>`:''}${a.code?`<div class="row" style="margin-top:8px"><span>Code d'accès : <b style="letter-spacing:.1em">${esc(a.code)}</b></span><a class="chip" style="text-decoration:none;display:inline-flex;align-items:center;background:#1faa59;color:#fff;border-color:#1faa59" href="${waLink(a)}">Envoyer par WhatsApp</a></div>`:''}</div>`).join('')
  :'<p class="empty">Aucun artisan enregistré.<br>Ajoutez votre équipe : chaque artisan aura son espace pour envoyer ses constats.</p>'}</form>`;
  const W=r=>(r.k==='constat'&&!r.rap)||['devis','travaux'].includes(r.k);
- const L=reqs.filter(r=>afil==='todo'?todo(r):afil==='wait'?W(r):(r.k==='fini'||r.k==='annule')).slice().reverse();
+ const RQ=reqs.filter(RL),TS=reqs.filter(r=>r.test),L=(afil==='test'?TS:RQ.filter(r=>afil==='todo'?todo(r):afil==='wait'?W(r):(r.k==='fini'||r.k==='annule'))).slice().reverse();
  return head+`<div class="wrap" style="padding-top:4px">
  <div class="card" style="margin-top:0;display:flex;justify-content:space-between;align-items:center"><span class="meta">Commissions sur devis validés</span><b style="font-size:20px;white-space:nowrap">${fmt(com)}</b></div>
- <div class="chips" style="margin-top:12px">${[['todo','À traiter',reqs.filter(todo).length],['wait','En attente',reqs.filter(W).length],['done','Terminées',reqs.filter(r=>r.k==='fini'||r.k==='annule').length]].map(([k,t,n])=>`<button class="chip${afil===k?' on':''}" data-afil="${k}">${t} · ${n}</button>`).join('')}</div>
+ <div class="chips" style="margin-top:12px">${[['todo','À traiter',RQ.filter(todo).length],['wait','En attente',RQ.filter(W).length],['done','Terminées',RQ.filter(r=>r.k==='fini'||r.k==='annule').length],['test','Essais',TS.length]].map(([k,t,n])=>`<button class="chip${afil===k?' on':''}" data-afil="${k}"${k==='test'?' style="border-style:dashed"':''}>${t} · ${n}</button>`).join('')}</div>
+ ${afil==='test'?`<div class="tip" style="margin-top:10px;background:var(--or2)"><b>Zone d'essai.</b> Ces demandes se traitent normalement, mais ne comptent ni dans « À traiter », ni dans les commissions, ni dans l'Historique et ses exports.<br>Pour qu'un téléphone envoie automatiquement des essais, ouvrez sur ce téléphone l'adresse de l'application suivie de <b>#essai</b> (et <b>#reel</b> pour revenir).</div>${RQ.length?`<button class="btn alt" data-tall="1">Classer toutes les demandes actuelles en essais (${RQ.length})</button>`:''}${TS.length?`<button class="btn alt" style="color:var(--red)" data-tdelall="1">Supprimer tous les essais (${TS.length})</button>`:''}`:''}
  ${L.length?L.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let act='';
  if(r.k==='acc'||r.k==='refus')act=`<button class="btn or" data-assign="${r.id}">${r.k==='refus'?'Envoyer un autre artisan':D?'Envoyer l\'artisan et l\'offre':'Envoyer un artisan'}</button>`;
  else if(r.k==='constat'&&!r.rap)act=`<div class="tip">En attente du rapport de constat de l'artisan.</div><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waMission(r)}">Prévenir l'artisan par WhatsApp</a><button class="btn alt" data-assign="${r.id}">Modifier l'artisan ou l'heure</button>`;
@@ -432,17 +434,17 @@ function admin(){
  else act=`${finHtml(r)}${r.note?`<p class="meta">Note du client : ${r.note}/5</p>`:''}`;
  if(r.k!=='fini'&&r.k!=='annule')act+=`<button class="btn alt" style="color:var(--red)" data-gcancel="${r.id}">Annuler la demande</button>`;
  else act+=`<button class="btn alt" style="color:var(--red)" data-gdel="${r.id}">Supprimer définitivement</button>`;
- return `<div class="card"><div class="row"><b>${s.n}</b><span class="badge ${bcls(r.k)}">${r.k==='constat'&&r.rap?'Constat reçu':LBL(r.k,r.s)}</span></div>
+ return `<div class="card"${r.test?' style="border-style:dashed;border-color:var(--or)"':''}><div class="row"><b>${s.n}${r.test?' <span class="badge w">ESSAI</span>':''}</b><span class="badge ${bcls(r.k)}">${r.k==='constat'&&r.rap?'Constat reçu':LBL(r.k,r.s)}</span></div>
  <div class="meta"><b style="color:var(--ink)">${esc(r.cn)}</b> · ${telA(r.ct)}</div>
  <div class="meta">${esc(r.q)}${r.adr?' · '+esc(r.adr):''} · ${esc(r.when)}</div>
  <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div>
  ${r.photo?`<img class="prev" src="${r.photo}" alt="Photo envoyée par le client">`:''}${CONF.whatsapp?waInfo(r):''}
- ${r.art?`<p class="meta">Artisan : ${artLine(r)}${r.visite?' · passage '+esc(r.visite):''}</p>`:''}${act}</div>`}).join('')
+ ${r.art?`<p class="meta">Artisan : ${artLine(r)}${r.visite?' · passage '+esc(r.visite):''}</p>`:''}${act}<button class="chip" style="margin-top:8px" data-tst="${r.id}">${r.test?'Ce n\'est pas un essai':'Marquer comme essai'}</button></div>`}).join('')
  :'<p class="empty">Rien ici pour le moment.</p>'}
  <p class="note">${dbNote()}</p>${fbMode?'<button class="btn alt" data-logout>Quitter l\'espace gérant</button>':''}</div>`}
 
 /* ---------- Historique : demandes terminées ou annulées, gardées même après suppression ---------- */
-const hAll=()=>{const m=new Map();hist.forEach(h=>m.set(h.id,h));reqs.filter(r=>r.k==='fini'||r.k==='annule').forEach(r=>m.set(r.id,{...(m.get(r.id)||{}),...r}));return[...m.values()]};
+const hAll=()=>{const m=new Map();hist.forEach(h=>m.set(h.id,h));reqs.filter(r=>r.k==='fini'||r.k==='annule').forEach(r=>m.set(r.id,{...(m.get(r.id)||{}),...r}));return[...m.values()].filter(RL)};
 const hEnd=h=>{const e=(h.ev||[]).filter(x=>x.k===h.k).pop();return h.k==='annule'?(h.annT||(e&&e.t)||h.archT||h.t):((e&&e.t)||h.archT||h.t)};
 const hStart=()=>{const n=new Date();return hper==='month'?new Date(n.getFullYear(),n.getMonth(),1).getTime():hper==='30'?Date.now()-30*864e5:hper==='year'?new Date(n.getFullYear(),0,1).getTime():0};
 const hList=()=>{const s=hStart();return hAll().filter(h=>hEnd(h)>=s).sort((a,b)=>hEnd(b)-hEnd(a))};
@@ -601,7 +603,7 @@ function artV(){
  else if(r.k==='fini')b=`<p class="meta">Terminé${r.fin?' · '+fmt(r.fin.art):''}${r.note?' · note du client '+r.note+'/5':''}</p>`;
  else if(r.k==='annule')b=`<p class="meta">Mission annulée par AlloDépann.</p>`;
  else b=`<p class="meta">Le client a refusé le devis.</p>`;
- return `<div class="card"><div class="row"><b>${s.n}</b><span class="badge ${bcls(r.k)}">${r.k==='constat'?(r.rap?'Constat envoyé':'À constater'):LBL(r.k,r.s)}</span></div>
+ return `<div class="card"><div class="row"><b>${s.n}${r.test?' <span class="badge w">ESSAI</span>':''}</b><span class="badge ${bcls(r.k)}">${r.k==='constat'?(r.rap?'Constat envoyé':'À constater'):LBL(r.k,r.s)}</span></div>
  <div class="meta">Client : <b style="color:var(--ink)">${esc(prenom(r.cn))}</b>${r.k==='constat'&&!r.rap?` · ${telA(r.ct)}<br><span style="font-size:13px">Numéro visible jusqu'à l'envoi de votre constat.</span>`:(CT()?' · '+ctLine():'')}</div><div class="meta">${esc(r.q)}${r.adr?' · '+esc(r.adr):''}</div>
  <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div>${r.photo?`<img class="prev" src="${r.photo}" alt="Photo du client">`:''}${b}</div>`}).join('')
  :'<p class="empty">Aucune mission pour le moment.</p>'):''}${out}</div>`}
@@ -627,7 +629,7 @@ function assignForm(r){
 
 function render(){
  if(view==='admin'&&!canAdmin())view='home';const canArt=canAdmin()||(artLock&&!!meArt);if(view==='art'&&!canArt)view='home';pending=false;document.querySelector('[data-v=admin]').hidden=!canAdmin();document.querySelector('[data-v=art]').hidden=!canArt;
- app.innerHTML=view==='home'?home():view==='service'?service():view==='reqs'?reqList():view==='hist'?histC():view==='art'?artV():admin();
+ app.innerHTML=(testOn()?'<div style="background:var(--or);color:#fff;text-align:center;font-size:13px;font-weight:600;padding:6px">MODE ESSAI · vos demandes sont des essais</div>':'')+(view==='home'?home():view==='service'?service():view==='reqs'?reqList():view==='hist'?histC():view==='art'?artV():admin());
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===(view==='service'?'home':view)));
  const q=document.getElementById('q');if(q){q.oninput=()=>{filter=q.value;const p=q.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)}}
  const f=document.getElementById('f');if(f){
@@ -645,7 +647,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
   if(!cn||ct.replace(/\D/g,'').length<8)return toast('Indiquez votre nom et un numéro de téléphone valide');
   client={n:cn,t:ct,q:draft.q,adr:draft.adr};sv('ad_client',client);
   const r={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),s:cur,pb:draft.pb,desc:draft.desc,q:draft.q,adr:draft.adr,when:when(draft),photo:draft.photo||'',cn,ct,k:'acc',t:Date.now()};
-  r.uid=me.id||null;reqs.push(r);mine.push(r.id);sv('ad_mine',mine);seen[r.id]='acc';sv('ad_seen',seen);put(r);draft={};
+  r.uid=me.id||null;if(testOn())r.test=true;reqs.push(r);mine.push(r.id);sv('ad_mine',mine);seen[r.id]='acc';sv('ad_seen',seen);put(r);draft={};
   modal(`<h2>Demande acceptée</h2><p>Merci ${esc(cn)}. Notre équipe choisit l'artisan qui convient et vous appelle au <b>${esc(ct)}</b>.</p><p class="meta">${DIRECT.includes(r.s)?'Vous recevrez ensuite une offre de prix à valider.':'L\'artisan constate la panne, puis vous recevez le devis à valider. Les travaux ne commencent qu\'après votre accord.'}</p>${waAllo(r)?'<p class="meta" style="margin-bottom:0"><b>Pour être traité plus vite</b>, prévenez-nous aussi sur WhatsApp : le message est déjà prêt, il suffit de l\'envoyer.</p>'+waBtn(r):''}<button class="btn${waAllo(r)?' alt':''}" data-close-go="reqs">Suivre ma demande</button>`)}
  else if(t.id==='tf'){const ss=readBoxes(t,'ts');if(!ss.length)return toast('Cochez au moins un service');const a={id:'a'+Date.now().toString(36),n:v('#tn'),ph:v('#tp'),s:ss[0],ss,q:v('#tq'),code:newCode()};team.push(a);putTeam(a);render();toast('Artisan ajouté')}
  else if(t.id==='af'){const r=R(t.dataset.id),D=DIRECT.includes(r.s),n=v('#an'),ph=v('#at');let a=team.find(x=>x.n.toLowerCase()===n.toLowerCase()&&x.ph.replace(/\D/g,'')===ph.replace(/\D/g,''));
@@ -703,6 +705,11 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.gdelc){const r=R(d.gdelc);if(!r)return close();modal(`<h2>Êtes-vous sûr de supprimer&nbsp;?</h2><p>La demande « ${esc(svc(r.s).n)} » de ${esc(r.cn)} sera supprimée pour tout le monde.</p><p class="meta">Cette action est définitive et ne peut pas être annulée.</p><button class="btn" style="background:var(--red)" data-gdelok="${r.id}">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder</button>`)}
  else if(d.gdelok){const r=R(d.gdelok);if(r)archive(r,{delT:Date.now()});reqs=reqs.filter(x=>x.id!==d.gdelok);del(d.gdelok);close();render();toast('Demande supprimée')}
  else if(d.gcancel){const r=R(d.gcancel);modal(`<form id="gx" data-id="${r.id}"><h2>Annuler la demande</h2><p class="meta">${esc(svc(r.s).n)} · ${esc(r.cn)}${r.art?' · artisan '+esc(r.art.n):''}</p><label class="l" for="gxm">Motif</label><select id="gxm" required><option value="">Choisir…</option>${['Le client a changé d\'avis','Problème réglé autrement','Prix jugé trop élevé','Artisan indisponible','Demande en double / erreur','Autre'].map(m=>`<option>${m}</option>`).join('')}</select><label class="l" for="gxt">Précisions (facultatif)</label><input type="text" id="gxt" placeholder="Ex. : appelé le 02/12 à 22 h"><button class="btn" style="background:var(--red)" type="submit">Confirmer l'annulation</button><button type="button" class="btn alt" data-x>Retour</button></form>`)}
+ else if(d.tst){const r=R(d.tst);if(r.test)delete r.test;else r.test=true;put(r);render();toast(r.test?'Déplacée dans les essais':'Remise dans les vraies demandes')}
+ else if(d.tall){const n=reqs.filter(RL).length;modal(`<h2>Tout classer en essais&nbsp;?</h2><p>Les ${n} demandes actuelles (en cours, terminées et annulées) passent dans la zone Essais.</p><p class="meta">À faire avant le lancement réel. Vous pourrez remettre une demande avec « Ce n'est pas un essai ».</p><button class="btn or" data-tallok="1">Oui, tout classer en essais</button><button class="btn alt" data-x>Non</button>`)}
+ else if(d.tallok){const L=reqs.filter(RL);L.forEach(r=>{r.test=true;put(r)});const ids=new Set(L.map(r=>r.id));hist.filter(h=>!h.test&&!ids.has(h.id)).forEach(h=>{h.test=true;if(db)db.doc('hist/'+h.id).set(h).catch(()=>{});});if(!db)sv('ad_hist',hist);close();render();toast(L.length+' demandes classées en essais')}
+ else if(d.tdelall){const n=reqs.filter(r=>r.test).length;modal(`<h2>Supprimer tous les essais&nbsp;?</h2><p>${n} demande${n>1?'s':''} d'essai ser${n>1?'ont':'a'} supprimée${n>1?'s':''} pour tout le monde, historique compris.</p><p class="meta">Les vraies demandes ne sont pas touchées. Cette action est définitive.</p><button class="btn" style="background:var(--red)" data-tdelok="1">Oui, supprimer les essais</button><button class="btn alt" data-x>Non</button>`)}
+ else if(d.tdelok){const T=reqs.filter(r=>r.test),ids=new Set([...T.map(r=>r.id),...hist.filter(h=>h.test).map(h=>h.id)]);reqs=reqs.filter(r=>!r.test);hist=hist.filter(h=>!ids.has(h.id));T.forEach(r=>del(r.id));if(db)ids.forEach(id=>db.doc('hist/'+id).delete().catch(()=>{}));else sv('ad_hist',hist);close();render();toast('Essais supprimés')}
  else if(d.warec){const r=R(d.warec);modal(`<form id="wr" data-id="${r.id}"><h2>WhatsApp du client</h2><p class="meta">${esc(r.cn)} · ${telA(r.ct)}</p><label class="l">Le message vient de :</label>
   <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="radio" name="wo" value="meme" ${!r.waR||!r.waR.autre?'checked':''}> Ce même numéro</label>
   <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="radio" name="wo" value="autre" ${r.waR&&r.waR.autre?'checked':''}> Un autre numéro</label>
@@ -745,7 +752,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='39';
+const APP_V='40';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
@@ -771,7 +778,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='gc')return;const v=e.ta
  const a=team.find(x=>x.code&&x.code===v);
  if(a){artLock=true;meArt=a.id;sv('ad_artlock','1');sv('ad_meart',a.id);close();badge();go('art');toast('Bienvenue '+a.n);return}
  toast(team.length||!db?'Code incorrect':'Connexion en cours, réessayez dans un instant')});
-const hashGo=()=>{const k=location.hash;if(k!=='#gestion'&&k!=='#artisan')return;history.replaceState(null,'',location.pathname);if(k==='#gestion'&&canAdmin())return go('admin');if(k==='#artisan'&&artLock&&meArt)return go('art');askCode()};
+const hashGo=()=>{const k=location.hash;if(k==='#essai'||k==='#reel'){history.replaceState(null,'',location.pathname);sv('ad_testmode',k==='#essai'?'1':'');render();return toast(k==='#essai'?'Mode essai activé sur ce téléphone':'Mode essai désactivé')}if(k!=='#gestion'&&k!=='#artisan')return;history.replaceState(null,'',location.pathname);if(k==='#gestion'&&canAdmin())return go('admin');if(k==='#artisan'&&artLock&&meArt)return go('art');askCode()};
 window.addEventListener('hashchange',hashGo);
 (async()=>{
  if(typeof claude!=='undefined'&&claude&&claude.use){
