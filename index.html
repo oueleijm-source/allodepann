@@ -89,6 +89,11 @@ nav .n{position:absolute;top:2px;left:55%;background:var(--red);color:#fff;borde
 .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .ph{display:none}
 @media print{nav,.toast,.modal,.noprint{display:none!important}body,.app{background:#fff!important;color:#000!important}.app{padding:0!important;max-width:none!important}.ph{display:block}.card{break-inside:avoid;border-color:#999!important;background:#fff!important}.meta{color:#333!important}body.p1 .hc:not(.pr),body.p1 .noone{display:none!important}}
+.apl{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;margin-top:6px}
+.apc{display:block;border:1px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;background:var(--card)}
+.apc input{width:20px;height:20px;margin:0;accent-color:var(--or)}
+.apc .apx{display:none;font-size:14px;margin-top:8px;line-height:1.6}
+.apc:has(input:checked){border:2px solid var(--or)}.apc:has(input:checked) .apx{display:block}
 </style>
 </head>
 <body>
@@ -617,10 +622,19 @@ const dvRow=(l='',a='')=>`<div class="dvl" style="display:grid;grid-template-col
 const readDv=()=>[...document.querySelectorAll('.dvl')].map(d=>({l:d.querySelector('.dl').value.trim(),a:Math.round(+d.querySelector('.da').value||0)})).filter(x=>x.l&&x.a>0);
 const upTot=()=>{const t=document.getElementById('dvt');if(t)t.textContent=fmt(readDv().reduce((x,l)=>x+l.a,0))};
 
+function artStats(a){const all=[...hAll(),...reqs.filter(x=>RL(x)&&open(x))],m=new Map();all.forEach(x=>m.set(x.id,x));const L=[...m.values()].filter(x=>x.art&&x.art.id===a.id),nt=L.filter(x=>x.note);
+ return{cours:reqs.filter(x=>x.art&&x.art.id===a.id&&['constat','devis','travaux'].includes(x.k)).length,fini:L.filter(x=>x.k==='fini').length,ann:L.filter(x=>x.k==='annule').length,note:nt.length?(nt.reduce((s,x)=>s+x.note,0)/nt.length).toFixed(1).replace('.',','):''}}
+function apList(r){const rq=sect(r.q),cur=r.k!=='refus'&&r.art?r.art.id:'',sc=a=>(artS(a).includes(r.s)?0:10)+(a.q===r.q?0:sect(a.q)===rq?1:2);
+ const L=team.slice().sort((x,y)=>sc(x)-sc(y)||String(x.n).localeCompare(String(y.n)));
+ return `<div class="apl">${L.map(a=>{const i=team.indexOf(a),st=artStats(a),ok=artS(a).includes(r.s),pz=a.q===r.q?'Même quartier que le client':sect(a.q)===rq?'Même secteur que le client':'Autre secteur';
+  return `<label class="apc"><div class="row"><span style="display:flex;gap:10px;align-items:center"><input type="radio" name="ap" value="${i}"${a.id===cur?' checked':''}><b>${esc(a.n)}</b></span><span class="meta" style="font-size:13px">${esc(a.q||'')}</span></div>
+  ${ok?'':'<div class="meta" style="font-size:12px;color:var(--or)">Autre métier : '+esc(artLbl(a))+'</div>'}
+  <div class="apx"><div>📞 <b>${esc(a.ph)}</b></div><div>📍 ${esc(a.q||'—')}${sect(a.q)?' · '+esc(sect(a.q)):''} · <span style="color:${a.q===r.q||sect(a.q)===rq?'var(--ok)':'var(--or)'}">${pz}</span></div><div>🛠 ${esc(artLbl(a))}</div>
+  <div>📋 ${st.cours} mission${st.cours>1?'s':''} en cours · ${st.fini} terminée${st.fini>1?'s':''}${st.ann?' · '+st.ann+' annulée'+(st.ann>1?'s':''):''}${st.note?' · '+st.note+' ★':''}</div>${fbMode?`<div>${pushes[a.id]&&(pushes[a.id].toks||[]).length?'🔔 Notifications activées':'🔕 Notifications non activées : prévenez-le par WhatsApp'}</div>`:''}</div></label>`}).join('')}</div>`}
 function assignForm(r){
  const D=DIRECT.includes(r.s),mine=team.filter(a=>artS(a).includes(r.s)),oth=team.filter(a=>!artS(a).includes(r.s));
  modal(`<form id="af" data-id="${r.id}"><h2>${r.k==='refus'?'Autre artisan':r.k==='acc'?'Envoyer un artisan':'Modifier'}</h2><p class="meta">${esc(svc(r.s).n)} · ${esc(r.q)} · ${esc(r.cn)}</p>
- ${team.length?`<label class="l" for="ap">Choisir dans mon équipe</label><select id="ap"><option value="">—</option>${mine.length?`<optgroup label="${esc(svc(r.s).n)}">${mine.map(a=>`<option value="${team.indexOf(a)}">${esc(a.n)} · ${esc(a.q)}</option>`).join('')}</optgroup>`:''}${oth.length?`<optgroup label="Autres métiers">${oth.map(a=>`<option value="${team.indexOf(a)}">${esc(a.n)} · ${esc(artLbl(a))}</option>`).join('')}</optgroup>`:''}</select>`:''}
+ ${team.length?`<label class="l">Choisir dans mon équipe</label>${apList(r)}<p class="meta" style="margin:10px 0 0">Ou saisissez un artisan hors équipe :</p>`:''}
  <label class="l" for="an">Nom de l'artisan</label><input type="text" id="an" required value="${r.k!=='refus'&&r.art?esc(r.art.n):''}">
  <label class="l" for="at">Téléphone de l'artisan</label><input type="tel" id="at" required value="${r.k!=='refus'&&r.art?esc(r.art.ph):''}">
  <label class="l" for="av">${D?'Date de la prestation':'Passage pour le constat'}</label><input type="text" id="av" value="${esc(r.when)}" placeholder="Ex. : aujourd'hui vers 15 h">
@@ -639,7 +653,7 @@ function render(){
 }
 
 document.addEventListener('input',e=>{if(e.target.closest('.dvl'))upTot();if(e.target.closest('#mf'))calcM();else if(e.target.closest('#rf'))upMat()});
-document.addEventListener('change',e=>{if(e.target.id==='sak'&&e.target.files[0]){e.target.files[0].text().then(x=>{let j;try{j=JSON.parse(x)}catch(_){}if(!j||!j.client_email||!j.private_key)return toast('Ce fichier n\'est pas une clé de compte de service');sv('ad_sakey',{client_email:j.client_email,private_key:j.private_key,project_id:j.project_id});gTok=null;render();toast('Clé installée ✓');dispatchAll()});return}if(e.target.id==='shw')calcM();if(e.target.id==='who'){meArt=e.target.value;sv('ad_meart',meArt);badge();render();return}if(e.target.id==='ap'&&e.target.value!==''){const a=team[+e.target.value];document.getElementById('an').value=a.n;document.getElementById('at').value=a.ph}});
+document.addEventListener('change',e=>{if(e.target.id==='sak'&&e.target.files[0]){e.target.files[0].text().then(x=>{let j;try{j=JSON.parse(x)}catch(_){}if(!j||!j.client_email||!j.private_key)return toast('Ce fichier n\'est pas une clé de compte de service');sv('ad_sakey',{client_email:j.client_email,private_key:j.private_key,project_id:j.project_id});gTok=null;render();toast('Clé installée ✓');dispatchAll()});return}if(e.target.id==='shw')calcM();if(e.target.id==='who'){meArt=e.target.value;sv('ad_meart',meArt);badge();render();return}if(e.target.name==='ap'&&e.target.value!==''){const a=team[+e.target.value];document.getElementById('an').value=a.n;document.getElementById('at').value=a.ph}});
 document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=>t.querySelector(id).value.trim();
  if(t.id==='f'){draft.desc=v('#desc');draft.q=v('#qr');draft.adr=v('#adr');draft.dt=v('#dt');const cn=v('#cn'),ct=v('#ct');
   if(!draft.pb&&!draft.desc)return toast('Choisissez un besoin ou décrivez le problème');
@@ -752,7 +766,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='40';
+const APP_V='41';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
