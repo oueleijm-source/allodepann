@@ -1,0 +1,84 @@
+ALLODÉPANN MAISON — application installable
+=============================================
+
+Contenu du dossier
+- index.html            l'application
+- config.js             le code gérant et la connexion à la base de données
+- manifest.webmanifest  nom, couleurs et icône de l'application
+- sw.js                 permet l'installation et l'ouverture sans réseau
+- icons/                icônes de l'application
+
+1. HÉBERGEMENT (gratuit, mises à jour illimitées)
+--------------------------------------------------
+L'application est hébergée sur GitHub Pages : https://oueleijm-source.github.io/allodepann/
+Chaque modification publiée dans le dépôt oueleijm-source/allodepann est en ligne en 1 à 2 minutes.
+Pour une nouvelle version : changer le numéro dans version.json ET APP_V dans index.html
+(les téléphones affichent alors « Mise à jour obligatoire »), et le nom du cache dans sw.js.
+Firebase : le domaine oueleijm-source.github.io doit figurer dans
+Authentication › Paramètres › Domaines autorisés.
+
+2. INSTALLER SUR LE TÉLÉPHONE
+------------------------------
+Ouvrez l'adresse dans Chrome > les trois points > « Installer l'application ».
+L'icône AlloDépann apparaît et l'application s'ouvre en plein écran, sans barre de navigateur.
+
+3. ESPACE GÉRANT ET ESPACE ARTISAN
+-----------------------------------
+L'onglet Gestion est caché aux clients. Pour y entrer : touchez 5 fois de suite le logo en haut
+de l'accueil (ou ajoutez #gestion à la fin de l'adresse). Le téléphone reste ensuite reconnu. Code par défaut : 2580 (à changer dans config.js).
+Chaque artisan ajouté dans Gestion › Mes artisans reçoit un code à 4 chiffres. Le bouton
+« Envoyer par WhatsApp » lui envoie le lien …/#artisan et son code. Les clients ne voient ni
+l'onglet Artisan ni l'onglet Gestion.
+
+4. BASE DE DONNÉES PARTAGÉE (Firebase, gratuit)
+------------------------------------------------
+Sans Firebase, chaque téléphone garde ses propres données. Pour que les demandes des clients
+arrivent chez le gérant et les artisans :
+1. https://console.firebase.google.com > Ajouter un projet > nom « allodepann » (Google Analytics : non).
+2. Menu Créer (Build) > Authentication > Commencer > onglet « Mode de connexion » > Anonyme > Activer.
+3. Menu Créer > Firestore Database > Créer une base de données > mode production > emplacement le plus proche.
+4. Onglet « Règles » de Firestore, remplacez tout par ce texte puis Publier :
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}
+
+5. Roue dentée > Paramètres du projet > « Vos applications » > icône Web </> > nom « allodepann » > Enregistrer.
+   Firebase affiche un bloc « firebaseConfig » (apiKey, authDomain, projectId...).
+6. Envoyez ce bloc à Claude : il vous renvoie un nouveau zip prêt, à renvoyer sur Netlify Drop.
+
+Attention : ces règles conviennent pour un test entre amis. Avant l'ouverture au public,
+il faudra des règles plus strictes et une connexion par numéro de téléphone.
+
+5. FICHIER APK POUR ANDROID
+----------------------------
+Une fois le site en ligne :
+1. Allez sur https://www.pwabuilder.com, collez l'adresse Netlify, puis Start.
+2. « Package for stores » > Android > Generate > téléchargez le zip.
+3. Le zip contient un fichier .apk à envoyer par WhatsApp. Pour l'installer, il faut autoriser
+   « Installer des applications inconnues » sur le téléphone.
+Le même zip contient le fichier .aab pour le Play Store, et la clé de signature : gardez-la précieusement.
+
+6. MISES À JOUR OBLIGATOIRES
+-----------------------------
+Le fichier version.json contient le numéro de version. À chaque nouveau zip, ce numéro change :
+les téléphones qui ont l'application affichent « Mise à jour obligatoire » (vérification à
+l'ouverture, au retour dans l'application et toutes les 5 minutes).
+
+NOTIFICATIONS DES ARTISANS (gratuit, sans carte bancaire)
+1. Firebase › ⚙ Paramètres du projet › Cloud Messaging › Configuration Web ›
+   Certificats Web Push › « Générer une paire de clés ». Copier la clé (commence par B…).
+   Dans l'application : Gestion › Réglages › Notifications › coller › « Enregistrer la clé ».
+2. Firebase › ⚙ Paramètres du projet › Comptes de service › « Générer une nouvelle clé privée ».
+   Un fichier .json est téléchargé. Dans l'application : Gestion › Réglages › Notifications ›
+   choisir ce fichier. Il reste sur le téléphone du gérant : ne l'envoyez à personne.
+3. Chaque artisan ouvre son espace et touche « Activer les notifications » puis « Autoriser ».
+4. Gestion › Mes artisans › « Tester » pour vérifier.
+Les notifications partent depuis le téléphone du gérant : quand vous envoyez ou modifiez
+un artisan, ou annulez, c'est immédiat. Quand un client valide un devis, l'artisan est
+prévenu dès que l'application du gérant est ouverte.

@@ -1,0 +1,19 @@
+// Configuration d'AlloDépann Maison
+window.ALLO_CONFIG = {
+  // Code pour entrer dans l'espace Gestion (à changer avant de partager largement l'application)
+  adminCode: "2580",
+
+  // Numéro AlloDépann affiché aux clients et aux artisans (les numéros des uns et des autres sont masqués)
+  contact: "07 57 51 05 59",
+  pay: ["Wave", "Orange Money"],
+
+  // Base de données partagée (projet Firebase allodepann-8a517)
+  firebase: {
+    apiKey: "AIzaSyApm-pKI79IyNue-q4gzEs1JWVJEjqPqJI",
+    authDomain: "allodepann-8a517.firebaseapp.com",
+    projectId: "allodepann-8a517",
+    storageBucket: "allodepann-8a517.firebasestorage.app",
+    messagingSenderId: "457957932926",
+    appId: "1:457957932926:web:5ebe79d6c83c2ca46cfd2f"
+  }
+};
