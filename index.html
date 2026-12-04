@@ -190,7 +190,12 @@ let db=null,me={id:null,owner:false},mine=ld('ad_mine',[]),dbState='local',pendi
 const clean=o=>JSON.parse(JSON.stringify(o));
 const persistLocal=()=>{sv('ad_reqs4',reqs);sv('ad_team',team);sv('ad_cfg',cfg)};
 const dbErr=e=>toast(e&&e.code==='quota_exceeded'?'Base pleine : supprimez d\'anciennes demandes':e&&e.code==='invalid_argument'?'Action non autorisée pour votre compte':'Connexion impossible, réessayez');
-async function put(r){badge();if(!db)return persistLocal();try{await db.doc('reqs/'+r.id).set(clean(r))}catch(e){dbErr(e)}}
+let hist=ld('ad_hist',[]),histSub=false,hper='all';const histTry=new Set();
+const evAdd=r=>{const e=r.ev||(r.ev=r.k==='acc'?[]:[{k:'acc',t:r.t||Date.now()},{k:r.k,t:0}]);if(!e.length)e.push({k:'acc',t:r.t||Date.now()});if(e[e.length-1].k!==r.k)e.push({k:r.k,t:Date.now()})};
+async function archive(r,x={}){const a=clean({...r,photo:'',hasPhoto:!!r.photo,archT:Date.now(),...x}),i=hist.findIndex(h=>h.id===a.id);if(i>=0)hist[i]=a;else hist.push(a);if(!db)return sv('ad_hist',hist);try{await db.doc('hist/'+a.id).set(a)}catch(e){dbErr(e)}}
+const backfill=()=>{if(!db||!histSub||dbState!=='live')return;reqs.filter(r=>(r.k==='fini'||r.k==='annule')&&!histTry.has(r.id)).forEach(r=>{histTry.add(r.id);const h=hist.find(x=>x.id===r.id);if(!h||h.k!==r.k||h.note!==r.note)archive(r)})};
+function subHist(){if(histSub||!db||!canAdmin())return;histSub=true;db.collection('hist').onSnapshot(s=>{hist=s.docs.map(x=>clean(x.data()));backfill();refresh()},()=>{histSub=false})}
+async function put(r){evAdd(r);if(r.k==='fini'||r.k==='annule')archive(r);badge();if(!db)return persistLocal();try{await db.doc('reqs/'+r.id).set(clean(r))}catch(e){dbErr(e)}}
 async function del(id){badge();if(!db)return persistLocal();try{await db.doc('reqs/'+id).delete()}catch(e){dbErr(e)}}
 async function putTeam(a){if(!db)return persistLocal();try{await db.doc('team/'+a.id).set(clean(a))}catch(e){dbErr(e)}}
 async function delTeam(a){if(!db)return persistLocal();try{await db.doc('team/'+a.id).delete()}catch(e){dbErr(e)}}
@@ -358,8 +363,9 @@ function reqList(){
 function admin(){
  const com=reqs.filter(r=>['travaux','fini'].includes(r.k)&&r.fin).reduce((x,r)=>x+r.fin.com,0);
  const head=`<div class="wrap" style="padding-bottom:0"><h2 style="margin:6px 0 4px">Gestion</h2><p class="meta" style="margin:0 0 12px">Envoyer les artisans, établir les devis, suivre les demandes.</p>
- <div class="tabs" style="flex-wrap:wrap"><button class="chip${atab==='dem'?' on':''}" data-atab="dem">Demandes (${reqs.length})</button><button class="chip${atab==='team'?' on':''}" data-atab="team">Mes artisans (${team.length})</button><button class="chip${atab==='cfg'?' on':''}" data-atab="cfg">Réglages</button></div></div>`;
+ <div class="tabs" style="flex-wrap:wrap"><button class="chip${atab==='dem'?' on':''}" data-atab="dem">Demandes (${reqs.length})</button><button class="chip${atab==='team'?' on':''}" data-atab="team">Mes artisans (${team.length})</button><button class="chip${atab==='hist'?' on':''}" data-atab="hist">Historique</button><button class="chip${atab==='cfg'?' on':''}" data-atab="cfg">Réglages</button></div></div>`;
  if(atab==='cfg')return head+cfgView();
+ if(atab==='hist')return head+histView();
  if(atab==='team')return head+`<form class="wrap" id="tf" style="padding-top:4px">
  <div class="card" style="margin-top:0"><h3>Ajouter un artisan</h3>
  <label class="l" for="tn">Nom</label><input type="text" id="tn" required>
@@ -393,6 +399,41 @@ function admin(){
  :'<p class="empty">Rien ici pour le moment.</p>'}
  <p class="note">${dbNote()}</p>${fbMode?'<button class="btn alt" data-logout>Quitter l\'espace gérant</button>':''}</div>`}
 
+/* ---------- Historique : demandes terminées ou annulées, gardées même après suppression ---------- */
+const hAll=()=>{const m=new Map();hist.forEach(h=>m.set(h.id,h));reqs.filter(r=>r.k==='fini'||r.k==='annule').forEach(r=>m.set(r.id,{...(m.get(r.id)||{}),...r}));return[...m.values()]};
+const hEnd=h=>{const e=(h.ev||[]).filter(x=>x.k===h.k).pop();return h.k==='annule'?(h.annT||(e&&e.t)||h.archT||h.t):((e&&e.t)||h.archT||h.t)};
+const hStart=()=>{const n=new Date();return hper==='month'?new Date(n.getFullYear(),n.getMonth(),1).getTime():hper==='30'?Date.now()-30*864e5:hper==='year'?new Date(n.getFullYear(),0,1).getTime():0};
+const hList=()=>{const s=hStart();return hAll().filter(h=>hEnd(h)>=s).sort((a,b)=>hEnd(b)-hEnd(a))};
+const hTot=h=>h.fin?h.fin.total:(h.dv||[]).reduce((x,l)=>x+l.a,0);
+const dFr=t=>t?new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const telK=p=>String(p||'').replace(/\D/g,'').slice(-10);
+function grp(L,key,lab){const m=new Map();L.forEach(h=>{const k=key(h);if(!k)return;const g=m.get(k)||{l:lab?lab(h):k,n:0,ok:0,ko:0,ca:0,com:0,art:0,nt:0,ns:0};g.n++;if(h.k==='fini'){g.ok++;g.ca+=hTot(h);g.com+=h.fin?h.fin.com:0;g.art+=h.fin?h.fin.art:0}else g.ko++;if(h.note){g.nt++;g.ns+=h.note}m.set(k,g)});return[...m.values()].sort((a,b)=>b.n-a.n||b.ca-a.ca)}
+const nMoy=g=>g.nt?(g.ns/g.nt).toFixed(1).replace('.',',')+' ★':'–';
+function hTable(title,rows,cols){if(!rows.length)return'';return `<div class="card"><h3 style="margin:0 0 6px">${title}</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr>${cols.map((c,i)=>`<th style="text-align:${i?'right':'left'};color:var(--mute);font-weight:500;padding:3px 4px;white-space:nowrap">${c[0]}</th>`).join('')}</tr>${rows.map(g=>`<tr style="border-top:1px solid var(--line)">${cols.map((c,i)=>`<td style="text-align:${i?'right':'left'};padding:4px;${i?'white-space:nowrap':''}">${c[1](g)}</td>`).join('')}</tr>`).join('')}</table></div></div>`}
+function histView(){
+ const L=hList(),ok=L.filter(h=>h.k==='fini'),ko=L.filter(h=>h.k==='annule'),ca=ok.reduce((x,h)=>x+hTot(h),0),com=ok.reduce((x,h)=>x+(h.fin?h.fin.com:0),0),nt=ok.filter(h=>h.note),nm=nt.length?(nt.reduce((x,h)=>x+h.note,0)/nt.length).toFixed(1).replace('.',','):'–';
+ const box=(l,v)=>`<div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">${l}</div><b style="font-size:17px;white-space:nowrap">${v}</b></div>`;
+ const C=[['','x'],['Dem.',g=>g.n],['Fin.',g=>g.ok],['Ann.',g=>g.ko]],F=s=>g=>fmt(g[s]);
+ return `<div class="wrap" style="padding-top:4px">
+ <div class="chips" style="margin-top:0">${[['all','Tout'],['month','Ce mois'],['30','30 jours'],['year','Cette année']].map(([k,l])=>`<button class="chip${hper===k?' on':''}" data-hper="${k}">${l}</button>`).join('')}</div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${box('Terminées',ok.length)}${box('Annulées',ko.length)}${box('Chiffre d\'affaires client',fmt(ca))}${box('Commissions',fmt(com))}${box('Panier moyen',ok.length?fmt(Math.round(ca/ok.length)):'–')}${box('Note moyenne',nm+(nt.length?' ★':''))}</div>
+ <button class="btn or" data-hcsv>Exporter pour Excel (CSV)</button>${navigator.canShare?'<button class="btn alt" data-hshare>Partager le fichier (WhatsApp, e-mail…)</button>':''}
+ <p class="meta">Le fichier contient une ligne par demande de la période choisie : client, artisan, service, besoin, quartier, montants, note, motif d'annulation, durées.</p>
+ ${L.length?'':'<p class="empty">Aucune demande terminée ou annulée sur cette période.</p>'}
+ ${hTable('Services',grp(L,h=>h.s,h=>svc(h.s)?svc(h.s).n:h.s),[['Service',g=>esc(g.l)],...C.slice(1),['CA',F('ca')]])}
+ ${hTable('Artisans',grp(L,h=>h.art&&h.art.id,h=>h.art.n),[['Artisan',g=>esc(g.l)],...C.slice(1),['Note',nMoy],['Reçu',F('art')]])}
+ ${hTable('Besoins les plus demandés',grp(L,h=>h.pb?h.s+'|'+h.pb:'',h=>h.pb+' ('+(svc(h.s)?svc(h.s).n:h.s)+')').slice(0,10),[['Besoin',g=>esc(g.l)],...C.slice(1)])}
+ ${hTable('Quartiers',grp(L,h=>h.q),[['Quartier',g=>esc(g.l)],...C.slice(1),['CA',F('ca')]])}
+ ${hTable('Clients fidèles',grp(L,h=>telK(h.ct),h=>h.cn+' · '+h.ct).filter(g=>g.n>1).slice(0,10),[['Client',g=>esc(g.l)],...C.slice(1),['CA',F('ca')]])}
+ ${hTable('Motifs d\'annulation',grp(ko,h=>h.motif||'Annulée par le client'),[['Motif',g=>esc(g.l)],['Nb',g=>g.n]])}
+ ${L.length?`<div class="card"><h3 style="margin:0 0 6px">Dernières demandes</h3>${L.slice(0,40).map(h=>`<div style="border-top:1px solid var(--line);padding:6px 0;font-size:14px"><div class="row"><span><b>${esc(svc(h.s)?svc(h.s).n:h.s)}</b> · ${esc(h.cn)}</span><span class="badge ${h.k==='fini'?'g':'r'}">${h.k==='fini'?'Terminée':'Annulée'}</span></div><div class="meta" style="font-size:13px">${dFr(hEnd(h))} · ${esc(h.q)}${h.art?' · '+esc(h.art.n):''}${h.k==='fini'?' · '+fmt(hTot(h)):''}${h.note?' · '+h.note+' ★':''}${h.motif?' · '+esc(h.motif):''}${h.delT?' · retirée de la liste':''}</div></div>`).join('')}${L.length>40?`<p class="meta">… et ${L.length-40} autres dans le fichier exporté.</p>`:''}</div>`:''}
+ </div>`}
+function histCsv(){
+ const q=v=>{v=v==null?'':String(v);return /[";\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},tx=v=>v?'="'+String(v).replace(/"/g,'')+'"':'',hrs=(a,b)=>a&&b?Math.round((b-a)/36e5*10)/10:'';
+ const H=['N°','Date demande','Date fin ou annulation','Statut','Service','Famille','Besoin','Description','Quartier','Secteur','Adresse','Client','Téléphone client','Artisan','Téléphone artisan','Matériel (FCFA)','Main-d\'œuvre (FCFA)','Total client (FCFA)','Commission (FCFA)','Part artisan (FCFA)','Note (sur 5)','Motif annulation','Précisions annulation','Annulée à l\'étape','Devis refusés','Délai demande › fin (heures)','Retirée de la liste'];
+ const rows=hList().map(h=>{const ev=h.ev||[],at=k=>(ev.find(x=>x.k===k)||{}).t,f=h.fin||{},fam=(FAM.find(([,ids])=>ids.includes(h.s))||[''])[0];
+  return[h.id.toUpperCase(),dFr(h.t),dFr(hEnd(h)),h.k==='fini'?'Terminée':'Annulée',svc(h.s)?svc(h.s).n:h.s,fam,h.pb,h.desc,h.q,sect(h.q),h.adr,h.cn,tx(h.ct),h.art&&h.art.n,tx(h.art&&h.art.ph),h.k==='fini'?f.mat||0:'',h.k==='fini'?(f.mo||0)+(f.dep||0):'',h.k==='fini'?hTot(h):'',h.k==='fini'?f.com||0:'',h.k==='fini'?f.art||0:'',h.note,h.motif,h.motifTxt,h.k==='annule'&&h.prevK?LBL(h.prevK,h.s):'',ev.filter(x=>x.k==='refus').length||'',h.k==='fini'?hrs(h.t,at('fini')):'',h.delT?'oui':''].map(q).join(';')});
+ return new File(['\ufeff'+[H.join(';'),...rows].join('\r\n')],'allodepann-historique-'+new Date().toISOString().slice(0,10)+'.csv',{type:'text/csv'})}
 function finHtml(r){if(!r.fin)return'';const f=r.fin;
  return `<div class="row meta" style="margin-top:8px"><span>Part artisan</span><span style="white-space:nowrap">${fmt(f.art)}</span></div><div class="row" style="color:var(--ok);font-weight:600"><span>Commission</span><span style="white-space:nowrap">${fmt(f.com)}</span></div>`}
 
@@ -572,6 +613,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.w){draft.w=d.w;t.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===t));document.getElementById('dt').style.display=d.w==='date'?'':'none'}
  else if(d.closeGo){close();tab='open';go(d.closeGo)}
  else if(d.tab){tab=d.tab;render()}
+ else if(d.hper){hper=d.hper;render()}
+ else if(t.hasAttribute('data-hcsv')){const f=histCsv(),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Fichier téléchargé : ouvrez-le avec Excel ou Google Sheets')}
+ else if(t.hasAttribute('data-hshare')){const f=histCsv();if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Historique AlloDépann'}).catch(()=>{});else toast('Partage impossible sur ce téléphone : utilisez Exporter')}
  else if(d.atab){atab=d.atab;if(atab==='team')fixCodes();render()}
  else if(d.afil){afil=d.afil;render()}
  else if(d.assign){assignForm(R(d.assign))}
@@ -583,9 +627,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  <label style="display:flex;gap:10px;align-items:center;margin-top:14px;min-height:44px"><input type="checkbox" id="ec" style="width:22px;height:22px"> Donner un nouveau code d'accès (l'ancien ne marchera plus)</label>
  <button class="btn or" type="submit">Enregistrer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`)}
  else if(d.gxok){const p=gxPend,r=p&&R(p.id);gxPend=null;if(!r)return close();r.prevK=r.k;r.k='annule';r.motif=p.m;r.motifTxt=p.txt;r.annT=Date.now();r.rev=(r.rev||0)+1;put(r);close();render();toast('Demande annulée : le client est prévenu')}
- else if(d.gdel){const r=R(d.gdel);modal(`<h2>Supprimer cette demande&nbsp;?</h2><p>${esc(svc(r.s).n)} · ${esc(r.cn)} · ${esc(r.q)}</p><p class="meta">Elle disparaîtra pour vous, le client et l'artisan. Cette action est définitive.</p><button class="btn" style="background:var(--red)" data-gdelc="${r.id}">Oui, supprimer</button><button class="btn alt" data-x>Non</button>`)}
+ else if(d.gdel){const r=R(d.gdel);modal(`<h2>Supprimer cette demande&nbsp;?</h2><p>${esc(svc(r.s).n)} · ${esc(r.cn)} · ${esc(r.q)}</p><p class="meta">Elle disparaîtra de la liste pour vous, le client et l'artisan. Elle reste dans l'Historique.</p><button class="btn" style="background:var(--red)" data-gdelc="${r.id}">Oui, supprimer</button><button class="btn alt" data-x>Non</button>`)}
  else if(d.gdelc){const r=R(d.gdelc);if(!r)return close();modal(`<h2>Êtes-vous sûr de supprimer&nbsp;?</h2><p>La demande « ${esc(svc(r.s).n)} » de ${esc(r.cn)} sera supprimée pour tout le monde.</p><p class="meta">Cette action est définitive et ne peut pas être annulée.</p><button class="btn" style="background:var(--red)" data-gdelok="${r.id}">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder</button>`)}
- else if(d.gdelok){reqs=reqs.filter(x=>x.id!==d.gdelok);del(d.gdelok);close();render();toast('Demande supprimée')}
+ else if(d.gdelok){const r=R(d.gdelok);if(r)archive(r,{delT:Date.now()});reqs=reqs.filter(x=>x.id!==d.gdelok);del(d.gdelok);close();render();toast('Demande supprimée')}
  else if(d.gcancel){const r=R(d.gcancel);modal(`<form id="gx" data-id="${r.id}"><h2>Annuler la demande</h2><p class="meta">${esc(svc(r.s).n)} · ${esc(r.cn)}${r.art?' · artisan '+esc(r.art.n):''}</p><label class="l" for="gxm">Motif</label><select id="gxm" required><option value="">Choisir…</option>${['Le client a changé d\'avis','Problème réglé autrement','Prix jugé trop élevé','Artisan indisponible','Demande en double / erreur','Autre'].map(m=>`<option>${m}</option>`).join('')}</select><label class="l" for="gxt">Précisions (facultatif)</label><input type="text" id="gxt" placeholder="Ex. : appelé le 02/12 à 22 h"><button class="btn" style="background:var(--red)" type="submit">Confirmer l'annulation</button><button type="button" class="btn alt" data-x>Retour</button></form>`)}
  else if(d.artok){const r=R(d.artok),as=ld('ad_artseen',{});as[r.id]=r.k+':'+(r.rev||0);sv('ad_artseen',as);forceStep=false;close();go('art');setTimeout(stepCheck,300)}
  else if(d.stepok){const r=R(d.stepok);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();tab='open';go('reqs');setTimeout(stepCheck,300)}
@@ -621,7 +665,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='31';
+const APP_V='32';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
@@ -635,14 +679,14 @@ function attach(d){
  db=d;dbState='loading';reqs=[];team=[];refresh();
  const tm=setTimeout(()=>{if(dbState==='loading'){dbState='slow';refresh()}},10000);
  const fail=()=>{clearTimeout(tm);dbState='err';refresh()};
- db.collection('reqs').onSnapshot(s=>{reqs=s.docs.map(x=>clean(x.data())).sort((a,b)=>a.t-b.t);if(!s.metadata.fromCache){clearTimeout(tm);dbState='live'}refresh()},fail);
+ db.collection('reqs').onSnapshot(s=>{reqs=s.docs.map(x=>clean(x.data())).sort((a,b)=>a.t-b.t);if(!s.metadata.fromCache){clearTimeout(tm);dbState='live'}backfill();refresh()},fail);
  db.collection('team').onSnapshot(s=>{team=s.docs.map(x=>clean(x.data())).sort((a,b)=>String(a.n).localeCompare(String(b.n)));refresh()},fail);
  db.collection('push').onSnapshot(s=>{pushes={};s.docs.forEach(x=>pushes[x.id]=x.data());refresh();if(artLock&&meArt&&pushSt()==='on')pushReg()},()=>{});
- db.doc('cfg/main').onSnapshot(s=>{if(s.exists){const c=clean(s.data());cfg={...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}}refresh()},fail)}
+ db.doc('cfg/main').onSnapshot(s=>{if(s.exists){const c=clean(s.data());cfg={...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}}refresh()},fail);subHist()}
 const loadJs=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
 function askCode(){modal(`<form id="gc"><h2>Accès réservé</h2><p class="meta">Gérant ou artisan : entrez votre code d'accès.</p><label class="l" for="gcv">Code</label><input type="password" id="gcv" inputmode="numeric" autocomplete="off" required><button class="btn or" type="submit">Entrer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`);setTimeout(()=>{const i=document.getElementById('gcv');if(i)i.focus()},50)}
 document.addEventListener('submit',e=>{if(e.target.id!=='gc')return;const v=e.target.querySelector('#gcv').value.trim();
- if(CONF.adminCode&&v===String(CONF.adminCode)){me.owner=true;sv('ad_admin','1');close();go('admin');toast('Bienvenue dans l\'espace gérant');return}
+ if(CONF.adminCode&&v===String(CONF.adminCode)){me.owner=true;sv('ad_admin','1');subHist();close();go('admin');toast('Bienvenue dans l\'espace gérant');return}
  const a=team.find(x=>x.code&&x.code===v);
  if(a){artLock=true;meArt=a.id;sv('ad_artlock','1');sv('ad_meart',a.id);close();badge();go('art');toast('Bienvenue '+a.n);return}
  toast(team.length||!db?'Code incorrect':'Connexion en cours, réessayez dans un instant')});
