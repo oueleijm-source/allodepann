@@ -179,7 +179,7 @@ const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('M
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svc=id=>S.find(s=>s.id===id);
 const icon=id=>`<svg class="i" viewBox="0 0 24 24">${IC[id]}</svg>`;
-const telA=p=>`<a href="tel:${esc(String(p).replace(/[^\d+]/g,''))}" style="color:var(--brt);white-space:nowrap">${esc(p)}</a>`;
+const telA=p=>String(p).split('/').map(x=>x.trim()).filter(Boolean).map(x=>`<a href="tel:${esc(x.replace(/[^\d+]/g,''))}" style="color:var(--brt);white-space:nowrap">${esc(x)}</a>`).join(' ou ');
 const CDEF={mo:{clim:15,auto:10,macon:12,menui:12,meca:12,plomb:15,nett:10,gaz:10,electro:15,peint:12,tatou:15,elec:15,fosse:10,tel:15,crea:15,impr:12,photo:15},mat:5,min:2000,show:true};
 const loadCfg=()=>{const c=ld('ad_cfg',{});return{...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}};
 let artLock=ld('ad_artlock','')==='1',cfg=loadCfg(),meArt=ld('ad_meart',''),reqs=ld('ad_reqs4',[]),team=ld('ad_team',[]).map((a,i)=>a.id?a:{...a,id:'a'+i+Date.now().toString(36)}),client=ld('ad_client',{}),view='home',cur=null,draft={},tab='open',atab='dem',afil='todo',filter='';
@@ -346,7 +346,7 @@ const steps=r=>{const F=flow(r.s),i=F.indexOf(r.k);return r.k==='refus'||r.k==='
 const bcls=k=>k==='devis'?'w':k==='fini'||k==='annule'?'g':k==='refus'?'r':'';
 const CT=()=>CONF.contact||'';const PAY=()=>(CONF.pay||[]).join(' ou ');
 const ctLine=()=>CT()?`Contact AlloDépann : ${telA(CT())}`:'';
-const payBox=()=>CT()&&PAY()?`<div class="sum" style="margin-top:10px;border-color:var(--ok)"><b>Paiement</b><br>Payez AlloDépann par <b>${esc(PAY())}</b> au <b style="white-space:nowrap">${esc(CT())}</b>.<br><span class="meta">Ne payez pas l'artisan directement : tous les paiements se font à AlloDépann.</span></div>`:'';
+const payBox=()=>CT()&&PAY()?`<div class="sum" style="margin-top:10px;border-color:var(--ok)"><b>Paiement</b><br>Payez AlloDépann par <b>${esc(PAY())}</b> au ${CT().split('/').map(x=>`<b style="white-space:nowrap">${esc(x.trim())}</b>`).join(' ou ')}.<br><span class="meta">Ne payez pas l'artisan directement : tous les paiements se font à AlloDépann.</span></div>`:'';
 const prenom=n=>String(n||'').trim().split(/\s+/)[0];
 const artLineC=r=>r.art?`<b>${esc(prenom(r.art.n))}</b>`:'';
 const artLine=r=>r.art?`<b>${esc(r.art.n)}</b> · ${telA(r.art.ph)}`:'';
@@ -372,7 +372,7 @@ function myHist(){const o=ld('ad_myhist',{});let ch=false;
  reqs.filter(r=>mineF(r)&&!open(r)).forEach(r=>{const c=clean({...r,photo:''});if(JSON.stringify(o[r.id])!==JSON.stringify(c)){o[r.id]=c;ch=true}});
  if(ch)sv('ad_myhist',o);return Object.values(o).sort((a,b)=>hEnd(b)-hEnd(a))}
 function histC(){const L=myHist(),dd=t=>t?new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'';
- return `<div class="wrap"><div class="ph"><h2 style="margin:0">AlloDépann</h2><p class="meta" style="margin:2px 0 10px">Historique de mes demandes${client&&client.n?' · '+esc(client.n):''}${CT()?' · Contact '+esc(CT()):''} · imprimé le ${dd(Date.now())}</p></div>
+ return `<div class="wrap"><div class="ph"><h2 style="margin:0">AlloDépann</h2><p class="meta" style="margin:2px 0 10px">Historique de mes demandes${client&&client.n?' · '+esc(client.n):''}${CT()?' · Contact '+esc(CT().split('/').map(x=>x.trim()).join(' ou ')):''} · imprimé le ${dd(Date.now())}</p></div>
  <h2 style="margin:6px 0 4px" class="noprint">Mon historique</h2><p class="meta noprint" style="margin:0 0 6px">Vos demandes terminées ou annulées. Vous pouvez les imprimer ou les enregistrer en PDF.</p>
  ${L.length?`<button class="btn or noprint" data-hprint="">Imprimer tout l'historique</button>`+L.map(r=>{const s=svc(r.s)||{n:r.s},ok=r.k==='fini';
   return `<div class="card hc" data-hid="${r.id}"><div class="row"><b>${esc(s.n)}</b><span class="badge ${ok?'':'r'}">${ok?'Terminée':'Annulée'}</span></div>
@@ -710,7 +710,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='35';
+const APP_V='36';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);

@@ -4,7 +4,7 @@ window.ALLO_CONFIG = {
   adminCode: "2580",
 
   // Numéro AlloDépann affiché aux clients et aux artisans (les numéros des uns et des autres sont masqués)
-  contact: "07 57 51 05 59",
+  contact: "07 13 69 35 88 / 07 48 34 52 68",
   pay: ["Wave", "Orange Money"],
 
   // Base de données partagée (projet Firebase allodepann-8a517)
