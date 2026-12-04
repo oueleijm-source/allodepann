@@ -273,6 +273,18 @@ function dispatch(r){
   catch(e){console.warn('push',e);pushFail=Date.now();delete pushWait[r.id+K];return -1}})()}
 const dispatchAll=()=>{if(canAdmin()&&fbMode&&db&&saKey())reqs.forEach(r=>{dispatch(r)})};
 function ding(){try{if(navigator.vibrate)navigator.vibrate([300,150,300,150,300]);const A=new(window.AudioContext||window.webkitAudioContext)(),g=A.createGain();g.connect(A.destination);g.gain.value=.25;[0,.45].forEach(d=>{const o=A.createOscillator();o.frequency.value=d?1175:880;o.connect(g);o.start(A.currentTime+d);o.stop(A.currentTime+d+.3)});setTimeout(()=>A.close(),1500)}catch(e){}}
+/* Alerte gérant : nouvelle demande, constat reçu, devis refusé ou validé — sur chaque téléphone gérant */
+const gEv=r=>r.k==='acc'?'acc':r.k==='constat'&&r.rap?'rap':r.k==='refus'?'refus':r.k==='travaux'?'ok':r.k==='annule'&&!r.motif?'cx':'';
+function gerCheck(){
+ if(!canAdmin()||!me.owner&&db||forceUpd||forceStep||(db&&dbState!=='live')||document.getElementById('modal').classList.contains('on'))return false;
+ let gs=ld('ad_gseen',null);const K=r=>r.id+':'+gEv(r);
+ if(!gs){gs={};reqs.forEach(r=>{if(gEv(r))gs[K(r)]=1});sv('ad_gseen',gs);return false}
+ const r=reqs.find(x=>gEv(x)&&!gs[K(x)]);if(!r)return false;
+ gs[K(r)]=1;const keep=new Set(reqs.map(x=>K(x)));Object.keys(gs).forEach(k=>{if(!keep.has(k))delete gs[k]});sv('ad_gseen',gs);
+ const s=svc(r.s),e=gEv(r),n=reqs.filter(todo).length,T={acc:'Nouvelle demande',rap:'Constat reçu : devis à établir',refus:'Devis refusé par le client',ok:'Devis validé par le client',cx:'Demande annulée par le client'}[e];
+ forceStep=true;ding();
+ modal(`<h2>${T}</h2><p><b>${esc(s?s.n:r.s)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''} · ${esc(r.when)}${r.art?'<br>Artisan : '+esc(r.art.n):''}${e==='ok'&&r.fin?'<br>Montant : <b>'+fmt(r.fin.total)+'</b>':''}</p>${n>1?`<p class="meta">${n} demandes à traiter au total.</p>`:''}
+ <button class="btn or" data-gerok="1">${e==='ok'||e==='cx'?'Voir dans Gestion':'Traiter maintenant'}</button><button class="btn alt" data-gerlater="1">Plus tard</button>`);return true}
 function artCheck(){
  if(!artLock||!meArt||forceUpd||forceStep||document.getElementById('modal').classList.contains('on'))return;
  const as=ld('ad_artseen',{}),aK=x=>x.k+':'+(x.rev||0);
@@ -289,7 +301,7 @@ function artCheck(){
 function stepCheck(){
  if(forceUpd||forceStep||view==='service'||document.getElementById('modal').classList.contains('on'))return;
  let ch=false;reqs.filter(x=>mineF(x)&&seen[x.id]===undefined).forEach(x=>{seen[x.id]=stK(x);ch=true});if(ch)sv('ad_seen',seen);
- const r=reqs.find(x=>mineF(x)&&seen[x.id]!==stK(x));if(!r)return artCheck();
+ const r=reqs.find(x=>mineF(x)&&seen[x.id]!==stK(x));if(!r)return gerCheck()||artCheck();
  const D=DIRECT.includes(r.s),s=svc(r.s);let t='',p='',btn='';const prevK=String(seen[r.id]).split(':')[0];
  if(prevK===r.k&&(r.k==='constat'||r.k==='devis')){t='Votre demande a été mise à jour';
   p=r.k==='devis'?`${D?'L\'offre':'Le devis'} « ${esc(s.n)} » a été modifié. Nouveau total : <b>${fmt(tot(r))}</b>. Merci de le vérifier avant de valider.`:`Le passage pour « ${esc(s.n)} » a changé : <b>${esc(prenom(r.art&&r.art.n))}</b> · ${esc(r.visite||r.when)}.`;btn='Voir ma demande'}
@@ -675,6 +687,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.gdelc){const r=R(d.gdelc);if(!r)return close();modal(`<h2>Êtes-vous sûr de supprimer&nbsp;?</h2><p>La demande « ${esc(svc(r.s).n)} » de ${esc(r.cn)} sera supprimée pour tout le monde.</p><p class="meta">Cette action est définitive et ne peut pas être annulée.</p><button class="btn" style="background:var(--red)" data-gdelok="${r.id}">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder</button>`)}
  else if(d.gdelok){const r=R(d.gdelok);if(r)archive(r,{delT:Date.now()});reqs=reqs.filter(x=>x.id!==d.gdelok);del(d.gdelok);close();render();toast('Demande supprimée')}
  else if(d.gcancel){const r=R(d.gcancel);modal(`<form id="gx" data-id="${r.id}"><h2>Annuler la demande</h2><p class="meta">${esc(svc(r.s).n)} · ${esc(r.cn)}${r.art?' · artisan '+esc(r.art.n):''}</p><label class="l" for="gxm">Motif</label><select id="gxm" required><option value="">Choisir…</option>${['Le client a changé d\'avis','Problème réglé autrement','Prix jugé trop élevé','Artisan indisponible','Demande en double / erreur','Autre'].map(m=>`<option>${m}</option>`).join('')}</select><label class="l" for="gxt">Précisions (facultatif)</label><input type="text" id="gxt" placeholder="Ex. : appelé le 02/12 à 22 h"><button class="btn" style="background:var(--red)" type="submit">Confirmer l'annulation</button><button type="button" class="btn alt" data-x>Retour</button></form>`)}
+ else if(d.gerok||d.gerlater){forceStep=false;close();if(d.gerok){atab='dem';afil='todo';go('admin')}setTimeout(stepCheck,400)}
  else if(d.artok){const r=R(d.artok),as=ld('ad_artseen',{});as[r.id]=r.k+':'+(r.rev||0);sv('ad_artseen',as);forceStep=false;close();go('art');setTimeout(stepCheck,300)}
  else if(d.stepok){const r=R(d.stepok);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();tab='open';go('reqs');setTimeout(stepCheck,300)}
  else if(d.stepnote){const r=R(d.sid);r.note=+d.stepnote;put(r);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();go('hist');toast('Merci pour votre note');setTimeout(stepCheck,300)}
@@ -710,7 +723,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='36';
+const APP_V='37';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
