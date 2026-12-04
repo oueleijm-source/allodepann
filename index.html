@@ -185,7 +185,7 @@ const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.class
 const modal=h=>{document.getElementById('sheet').innerHTML=h;document.getElementById('modal').classList.add('on')};
 const close=()=>{document.getElementById('modal').classList.remove('on');if(typeof forceStep!=='undefined')forceStep=false;if(pending){pending=false;render()}setTimeout(()=>{if(typeof stepCheck==='function')stepCheck()},400)};
 let forceUpd=false,forceStep=false,seen=Object.fromEntries(Object.entries(ld('ad_seen',{})).map(([k,v])=>[k,String(v).includes(':')?v:String(v).replace('?','')+':0'+(String(v).endsWith('?')?'?':'')]));document.getElementById('modal').onclick=e=>{if(e.target.id==='modal'&&!forceUpd&&!forceStep)close()};
-const badge=()=>{[['nb',reqs.filter(r=>open(r)&&mineF(r)).length],['na',canAdmin()?reqs.filter(todo).length:0],['nr',reqs.filter(r=>r.art&&r.art.id===meArt&&r.k==='constat'&&!r.rap).length]].forEach(([id,n])=>{const b=document.getElementById(id);b.hidden=!n;b.textContent=n})};
+const badge=()=>{[['nb',reqs.filter(r=>open(r)&&mineF(r)).length],['na',canAdmin()?reqs.filter(todo).length:0],['nr',reqs.filter(r=>r.art&&r.art.id===meArt&&((r.k==='constat'&&!r.rap)||r.k==='travaux'||(r.k==='devis'&&DIRECT.includes(r.s)))).length]].forEach(([id,n])=>{const b=document.getElementById(id);b.hidden=!n;b.textContent=n})};
 let db=null,me={id:null,owner:false},mine=ld('ad_mine',[]),dbState='local',pending=false;
 const clean=o=>JSON.parse(JSON.stringify(o));
 const persistLocal=()=>{sv('ad_reqs4',reqs);sv('ad_team',team);sv('ad_cfg',cfg)};
@@ -252,6 +252,7 @@ async function pushTo(id,title,body,tag){
  return n}
 function artMsg(r){const s=svc(r.s),w=`${s.n} chez ${prenom(r.cn)} (${r.q})`;
  if(r.k==='constat'&&!r.rap)return[r.pushA===r.art.id&&String(r.pushK||'').startsWith('constat')?'Mission modifiée':'Nouvelle mission',`${s.n} · ${r.q}${r.visite?' · passage : '+r.visite:''}`];
+ if(r.k==='devis'&&DIRECT.includes(r.s))return[r.pushA===r.art.id&&String(r.pushK||'').startsWith('devis')?'Mission modifiée':'Nouvelle mission',`${s.n} · ${r.q}${r.visite?' · '+r.visite:''} · attendez la validation du client`];
  if(r.k==='travaux')return['Le client a validé',w+' : vous pouvez commencer'];
  if(r.k==='annule'&&r.pushA)return['Mission annulée',w+' : mission annulée par AlloDépann'];return null}
 function dispatch(r){
@@ -267,17 +268,20 @@ function dispatch(r){
   r.pushK=K;r.pushA=r.art?r.art.id:null;await db.doc('reqs/'+r.id).set({pushK:K,pushA:r.pushA},{merge:true});return n}
   catch(e){console.warn('push',e);pushFail=Date.now();delete pushWait[r.id+K];return -1}})()}
 const dispatchAll=()=>{if(canAdmin()&&fbMode&&db&&saKey())reqs.forEach(r=>{dispatch(r)})};
+function ding(){try{if(navigator.vibrate)navigator.vibrate([300,150,300,150,300]);const A=new(window.AudioContext||window.webkitAudioContext)(),g=A.createGain();g.connect(A.destination);g.gain.value=.25;[0,.45].forEach(d=>{const o=A.createOscillator();o.frequency.value=d?1175:880;o.connect(g);o.start(A.currentTime+d);o.stop(A.currentTime+d+.3)});setTimeout(()=>A.close(),1500)}catch(e){}}
 function artCheck(){
  if(!artLock||!meArt||forceUpd||forceStep||document.getElementById('modal').classList.contains('on'))return;
  const as=ld('ad_artseen',{}),aK=x=>x.k+':'+(x.rev||0);
  const L=reqs.filter(x=>x.art&&x.art.id===meArt&&['constat','travaux','annule','devis'].includes(x.k));
- const r=L.find(x=>as[x.id]!==aK(x)&&!(x.k==='constat'&&x.rap)&&x.k!=='devis');
- L.filter(x=>x.k==='devis'||(x.k==='constat'&&x.rap)).forEach(x=>as[x.id]=aK(x));sv('ad_artseen',as);
+ const Dv=x=>x.k==='devis'&&DIRECT.includes(x.s);
+ const r=L.find(x=>as[x.id]!==aK(x)&&!(x.k==='constat'&&x.rap)&&(x.k!=='devis'||Dv(x)));
+ L.filter(x=>(x.k==='devis'&&!Dv(x))||(x.k==='constat'&&x.rap)).forEach(x=>as[x.id]=aK(x));sv('ad_artseen',as);
  if(!r)return;const s=svc(r.s);let t,p;
  if(r.k==='constat'){t=String(as[r.id]||'').startsWith('constat')?'Mission modifiée':'Nouvelle mission';p=`<b>${esc(s.n)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''}<br>Passage : <b>${esc(r.visite||r.when)}</b>`}
+ else if(r.k==='devis'){t=String(as[r.id]||'').startsWith('devis')?'Mission modifiée':'Nouvelle mission';p=`<b>${esc(s.n)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(prenom(r.cn))}</b> · Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''}<br>Date : <b>${esc(r.visite||r.when)}</b>${r.fin?'<br>Vous recevrez : <b>'+fmt(r.fin.art)+'</b>':''}<br><br>L'offre de prix est envoyée au client. <b>Attendez sa validation avant de commencer</b> : vous serez prévenu ici.`}
  else if(r.k==='travaux'){t='Le client a validé : vous pouvez commencer';p=`<b>${esc(s.n)}</b> chez ${esc(prenom(r.cn))} (${esc(r.q)}).${r.fin?'<br>Vous recevez : <b>'+fmt(r.fin.art)+'</b>':''}`}
  else{t='Mission annulée';p=`La mission « ${esc(s.n)} » chez ${esc(prenom(r.cn))} (${esc(r.q)}) a été annulée par AlloDépann.`}
- forceStep=true;modal(`<h2>${t}</h2><p>${p}</p><button class="btn or" data-artok="${r.id}">Voir ${r.k==='annule'?'mes missions':'la mission'}</button>`)}
+ forceStep=true;ding();modal(`<h2>${t}</h2><p>${p}</p><button class="btn or" data-artok="${r.id}">Voir ${r.k==='annule'?'mes missions':'la mission'}</button>`)}
 function stepCheck(){
  if(forceUpd||forceStep||view==='service'||document.getElementById('modal').classList.contains('on'))return;
  let ch=false;reqs.filter(x=>mineF(x)&&seen[x.id]===undefined).forEach(x=>{seen[x.id]=stK(x);ch=true});if(ch)sv('ad_seen',seen);
@@ -531,7 +535,7 @@ function artV(){
  ${me?(M.length?M.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let b='';
  if(r.k==='constat'&&!r.rap)b=`<div class="tip">Allez constater sur place (${esc(r.visite)}), puis renseignez le matériel et votre main-d'œuvre.</div><button class="btn or" data-rap="${r.id}">Renseigner le constat</button>`;
  else if(r.k==='constat')b=`${rapHtml(r)}<p class="meta">Envoyé au gérant : il prépare le devis du client.</p><button class="btn alt" data-rap="${r.id}">Modifier le constat</button>`;
- else if(r.k==='devis')b=`<div class="tip">Devis envoyé au client. En attente de sa validation.</div>`;
+ else if(r.k==='devis')b=D?`<div class="tip"><b>Nouvelle mission.</b> Date : ${esc(r.visite||r.when)}${r.fin?' · vous recevrez '+fmt(r.fin.art):''}<br>Offre envoyée au client : attendez sa validation avant de commencer.</div>`:`<div class="tip">Devis envoyé au client. En attente de sa validation.</div>`;
  else if(r.k==='travaux')b=`<div class="tip" style="background:light-dark(#e3f3ea,#183324)"><b>Devis validé par le client : vous pouvez commencer.</b>${r.fin?`<br>Vous recevez : <b>${fmt(r.fin.art)}</b> (prix client ${fmt(r.fin.total)} − commission AlloDépann ${fmt(r.fin.com)})`:''}</div><button class="btn" data-fin="${r.id}">${D?'Prestation terminée':'Travaux terminés'}</button>`;
  else if(r.k==='fini')b=`<p class="meta">Terminé${r.fin?' · '+fmt(r.fin.art):''}${r.note?' · note du client '+r.note+'/5':''}</p>`;
  else if(r.k==='annule')b=`<p class="meta">Mission annulée par AlloDépann.</p>`;
@@ -665,7 +669,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='32';
+const APP_V='33';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
