@@ -209,9 +209,24 @@ let hist=ld('ad_hist',[]),histSub=false,histErr=false,hper='all';const histTry=n
 const evAdd=r=>{const e=r.ev||(r.ev=r.k==='acc'?[]:[{k:'acc',t:r.t||Date.now()},{k:r.k,t:0}]);if(!e.length)e.push({k:'acc',t:r.t||Date.now()});if(e[e.length-1].k!==r.k)e.push({k:r.k,t:Date.now()})};
 async function archive(r,x={}){const a=clean({...r,photo:'',hasPhoto:!!r.photo,archT:Date.now(),...x}),i=hist.findIndex(h=>h.id===a.id);if(i>=0)hist[i]=a;else hist.push(a);if(!db)return sv('ad_hist',hist);try{await db.doc('hist/'+a.id).set(a)}catch(e){dbErr(e)}}
 const backfill=()=>{if(!db||!histSub||dbState!=='live')return;reqs.filter(r=>(r.k==='fini'||r.k==='annule')&&!histTry.has(r.id)).forEach(r=>{histTry.add(r.id);const h=hist.find(x=>x.id===r.id);if(!h||h.k!==r.k||h.note!==r.note)archive(r)})};
-function subHist(){subCand();if(histSub||!db||!canAdmin())return;histSub=true;
+function subHist(){subCand();subHz();if(histSub||!db||!canAdmin())return;histSub=true;
  db.collection('hist').onSnapshot(s=>{histErr=false;hist=s.docs.map(x=>clean(x.data()));backfill();refresh()},()=>{histErr=true;refresh()})}
 async function put(r){evAdd(r);if(r.k==='fini'||r.k==='annule')archive(r);badge();if(!db)return persistLocal();try{await db.doc('reqs/'+r.id).set(clean(r))}catch(e){dbErr(e)}}
+const HZV=['Abidjan – Abobo','Abidjan – Adjamé','Abidjan – Attécoubé','Abidjan – Cocody','Abidjan – Koumassi','Abidjan – Marcory','Abidjan – Plateau','Abidjan – Port-Bouët','Abidjan – Treichville','Abidjan – Yopougon','Bingerville','Anyama','Songon','Assinie','Adiaké','Aboisso','Autre ville'];
+let hzs=ld('ad_hz',[]),hzSub=false;
+async function putHz(h){const i=hzs.findIndex(x=>x.id===h.id);if(i>=0)hzs[i]=h;else hzs.push(h);if(!db)return sv('ad_hz',hzs);try{await db.doc('hz/'+h.id).set(clean(h))}catch(e){dbErr(e)}}
+async function delHz(id){hzs=hzs.filter(x=>x.id!==id);if(!db)return sv('ad_hz',hzs);try{await db.doc('hz/'+id).delete()}catch(e){dbErr(e)}}
+function subHz(){if(hzSub||!db||!canAdmin())return;hzSub=true;db.collection('hz').onSnapshot(s=>{hzs=s.docs.map(x=>clean(x.data()));refresh()},()=>{hzSub=false})}
+function hzForm(sid){const s=sid&&svc(sid),cl=client||{};
+ return `<form id="hzf"><h2>Vous êtes hors de notre zone</h2><p>Pour l'instant, AlloDépann intervient seulement à <b>Grand-Bassam, de Modeste à Bonoua</b>. Nous ne pouvons pas encore envoyer d'artisan chez vous.</p>
+ <p class="meta">Laissez-nous votre besoin : nous comptons les demandes pour savoir où ouvrir ensuite, et nous vous prévenons dès que nous arrivons chez vous.</p>
+ <label class="l" for="hzv">Votre commune ou ville</label><select id="hzv" required><option value="">Choisir…</option>${HZV.map(x=>`<option>${x}</option>`).join('')}</select>
+ <input type="text" id="hzq" placeholder="Quartier ou ville (facultatif)" style="margin-top:8px">
+ <label class="l" for="hzs">Votre besoin</label><select id="hzs" required><option value="">Choisir…</option>${S.map(x=>`<option value="${x.id}"${x.id===sid?' selected':''}>${x.n}</option>`).join('')}</select>
+ <input type="text" id="hzd" placeholder="Précisez (facultatif)" value="${esc(s&&draft.pb||'')}" style="margin-top:8px">
+ <label class="l" for="hzt">Votre téléphone (pour vous prévenir)</label><input type="tel" id="hzt" value="${esc(cl.t||'')}" placeholder="07 …">
+ <input type="text" id="hzn" value="${esc(cl.n||'')}" placeholder="Votre nom (facultatif)" style="margin-top:8px">
+ <button class="btn or" type="submit">Envoyer</button><button type="button" class="btn alt" data-x>Fermer</button></form>`}
 let cands=ld('ad_cand',[]),candSub=false,cfil='new',avis=ld('ad_avis',[]),avisSub=false;
 async function putAvis(a){const i=avis.findIndex(x=>x.id===a.id);if(i>=0)avis[i]=a;else avis.push(a);if(!db)return sv('ad_avis',avis);try{await db.doc('avis/'+a.id).set(clean(a))}catch(e){dbErr(e)}}
 async function delAvis(id){avis=avis.filter(x=>x.id!==id);if(!db)return sv('ad_avis',avis);try{await db.doc('avis/'+id).delete()}catch(e){dbErr(e)}}
@@ -340,7 +355,7 @@ function when(d){return d.w==='date'&&d.dt?new Date(d.dt+'T12:00').toLocaleDateS
 function home(){
  const f=filter.toLowerCase(),list=S.filter(s=>!f||(s.n+' '+s.d+' '+s.pb.join(' ')).toLowerCase().includes(f));
  return `<header class="top"><div class="brand"><i data-logo><svg viewBox="14 10 72 80" aria-hidden="true"><path d="M50 14c-15.5 0-28 12.3-28 27.6C22 62 50 86 50 86s28-24 28-44.4C78 26.3 65.5 14 50 14z" fill="#fff"/><path d="M37 42l9 9 17-18" fill="none" stroke="#EA580C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></i><span>Allo<b>Dépann</b></span></div>
- <h1>Besoin d'un artisan&nbsp;?</h1><p>Maison, bureau, boutique, voiture… On vous envoie le bon · Grand-Bassam, de Modeste à Bonoua</p>
+ <h1>Besoin d'un artisan&nbsp;?</h1><p>Maison, bureau, boutique, voiture… On vous envoie le bon · Grand-Bassam, de Modeste à Bonoua</p><button data-hz="1" style="background:none;border:0;color:#fff;opacity:.9;text-decoration:underline;font:inherit;font-size:13px;padding:4px 0;cursor:pointer">Vous êtes ailleurs&nbsp;? Dites-le-nous</button>
  <input class="search" id="q" type="search" placeholder="Ex. : fuite, frigo, gaz, carrelage…" value="${esc(filter)}" aria-label="Rechercher un service"></header>
  <div class="wrap">${list.length?FAM.map(([t,ids])=>{const L=list.filter(s=>ids.includes(s.id));return L.length?`<h3 class="fam">${t}</h3><div class="grid">${L.map(s=>`<button class="tile" data-s="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`:''}).join(''):'<p class="empty">Aucun service trouvé. Essayez un autre mot.</p>'}
  <button class="urg" id="urg"><span class="dot"></span><span><b>C'est urgent&nbsp;?</b>Choisissez le service : nous envoyons un artisan au plus vite.</span></button>
@@ -423,7 +438,7 @@ function joinV(){const my=ld('ad_mycand',null);
  <label class="l" for="jn">Nom et prénoms</label><input type="text" id="jn" required autocomplete="name">
  <label class="l" for="jp">Téléphone (WhatsApp de préférence)</label><input type="tel" id="jp" required placeholder="07 …" autocomplete="tel">
  <label class="l">Vos métiers (cochez tout ce que vous savez faire)</label>${svcBoxes([],'js')}
- <label class="l" for="jq">Où habitez-vous&nbsp;?</label><select id="jq" required><option value="">Choisir le quartier</option>${qOpts()}</select>
+ <label class="l" for="jq">Où habitez-vous&nbsp;?</label><select id="jq" required><option value="">Choisir le quartier</option>${qOpts()}<optgroup label="Ailleurs"><option>Hors zone</option></optgroup></select>
  <label class="l" for="jx">Années d'expérience</label><select id="jx" required><option value="">Choisir</option>${EXP.map(x=>`<option>${x}</option>`).join('')}</select>
  <label class="l" for="jd">Présentez-vous en quelques mots</label><textarea id="jd" rows="3" placeholder="Ex. : plombier depuis 6 ans, j'ai travaillé sur des chantiers à Bassam et à Abidjan, je fais aussi le carrelage…"></textarea>
  <label class="l">Vous avez</label>${boxes(EQ,'je')}
@@ -442,7 +457,7 @@ function service(){
  <label class="l" for="desc" id="dlab">${esc(draft.pb?s.dl+' : '+draft.pb.toLowerCase():s.dl)}</label>
  <textarea id="desc" placeholder="${esc(s.ex)}">${esc(draft.desc)}</textarea>
  <label class="l" for="qr">Votre localité</label>
- <select id="qr"><option value="">Choisir…</option>${qOpts(draft.q||client.q)}</select>
+ <select id="qr"><option value="">Choisir…</option>${qOpts(draft.q||client.q)}<optgroup label="Ailleurs"><option value="__hz">Je suis hors de cette zone</option></optgroup></select>
  <label class="l" for="adr">Repère pour vous trouver (maison, bureau, boutique…)</label>
  <input type="text" id="adr" placeholder="Ex. : boutique derrière la pharmacie, portail bleu" value="${esc(draft.adr||client.adr)}">
  <label class="l">${D?'Pour quand&nbsp;?':'Quand l\'artisan peut-il passer constater&nbsp;?'}</label>
@@ -531,8 +546,8 @@ function admin(){
  const RQ=reqs.filter(RL),TS=reqs.filter(r=>r.test),L=(afil==='test'?TS:RQ.filter(r=>afil==='todo'?todo(r):afil==='wait'?W(r):(r.k==='fini'||r.k==='annule'))).slice().reverse();
  return head+`<div class="wrap" style="padding-top:4px">
  <div class="card" style="margin-top:0;display:flex;justify-content:space-between;align-items:center"><span class="meta">Commissions sur devis validés</span><b style="font-size:20px;white-space:nowrap">${fmt(com)}</b></div>
- <div class="chips" style="margin-top:12px">${[['todo','À traiter',RQ.filter(todo).length],['wait','En attente',RQ.filter(W).length],['done','Terminées',RQ.filter(r=>r.k==='fini'||r.k==='annule').length],['test','Essais',TS.length]].map(([k,t,n])=>`<button class="chip${afil===k?' on':''}" data-afil="${k}"${k==='test'?' style="border-style:dashed"':''}>${t} · ${n}</button>`).join('')}</div>
- ${afil==='test'?`<div class="tip" style="margin-top:10px;background:var(--or2)"><b>Zone d'essai.</b> Ces demandes se traitent normalement, mais ne comptent ni dans « À traiter », ni dans les commissions, ni dans l'Historique et ses exports.<br>Pour qu'un téléphone envoie automatiquement des essais, ouvrez sur ce téléphone l'adresse de l'application suivie de <b>#essai</b> (et <b>#reel</b> pour revenir).</div>${RQ.length?`<button class="btn alt" data-tall="1">Classer toutes les demandes actuelles en essais (${RQ.length})</button>`:''}${TS.length?`<button class="btn alt" style="color:var(--red)" data-tdelall="1">Supprimer tous les essais (${TS.length})</button>`:''}`:''}
+ <div class="chips" style="margin-top:12px">${[['todo','À traiter',RQ.filter(todo).length],['wait','En attente',RQ.filter(W).length],['done','Terminées',RQ.filter(r=>r.k==='fini'||r.k==='annule').length],['test','Essais',TS.length],['hz','Hors zone',hzs.filter(RL).length]].map(([k,t,n])=>`<button class="chip${afil===k?' on':''}" data-afil="${k}"${k==='test'?' style="border-style:dashed"':''}>${t} · ${n}</button>`).join('')}</div>
+ ${afil==='hz'?hzView():''}${afil==='test'?`<div class="tip" style="margin-top:10px;background:var(--or2)"><b>Zone d'essai.</b> Ces demandes se traitent normalement, mais ne comptent ni dans « À traiter », ni dans les commissions, ni dans l'Historique et ses exports.<br>Pour qu'un téléphone envoie automatiquement des essais, ouvrez sur ce téléphone l'adresse de l'application suivie de <b>#essai</b> (et <b>#reel</b> pour revenir).</div>${RQ.length?`<button class="btn alt" data-tall="1">Classer toutes les demandes actuelles en essais (${RQ.length})</button>`:''}${TS.length?`<button class="btn alt" style="color:var(--red)" data-tdelall="1">Supprimer tous les essais (${TS.length})</button>`:''}`:''}
  ${L.length?L.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let act='';
  if(r.k==='acc'||r.k==='refus')act=`<button class="btn or" data-assign="${r.id}">${r.k==='refus'?'Envoyer un autre artisan':D?'Envoyer l\'artisan et l\'offre':'Envoyer un artisan'}</button>`;
  else if(r.k==='constat'&&!r.rap)act=`<div class="tip">En attente du rapport de constat de l'artisan.</div><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waMission(r)}">Prévenir l'artisan par WhatsApp</a><button class="btn alt" data-assign="${r.id}">Modifier l'artisan ou l'heure</button>`;
@@ -549,7 +564,7 @@ function admin(){
  <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div>
  ${r.photo?`<img class="prev" src="${r.photo}" alt="Photo envoyée par le client">`:''}${CONF.whatsapp?waInfo(r):''}
  ${r.art?`<p class="meta">Artisan : ${artLine(r)}${r.visite?' · passage '+esc(r.visite):''}</p>`:''}${act}<button class="chip" style="margin-top:8px" data-tst="${r.id}">${r.test?'Ce n\'est pas un essai':'Marquer comme essai'}</button></div>`}).join('')
- :'<p class="empty">Rien ici pour le moment.</p>'}
+ :afil==='hz'?'':'<p class="empty">Rien ici pour le moment.</p>'}
  <p class="note">${dbNote()}</p>${fbMode?'<button class="btn alt" data-logout>Quitter l\'espace gérant</button>':''}</div>`}
 
 /* ---------- Historique : demandes terminées ou annulées, gardées même après suppression ---------- */
@@ -657,6 +672,9 @@ const svcBoxes=(sel,idp)=>`<div class="svcb">${FAM.map(([t,ids])=>`<div class="m
 const readBoxes=(form,idp)=>[...form.querySelectorAll('input[name="'+idp+'"]:checked')].map(x=>x.value);
 const newCode=()=>{let c;do{c=String(1000+Math.floor(Math.random()*9000))}while(c===String(CONF.adminCode)||team.some(a=>a.code===c));return c};
 function fixCodes(){team.filter(a=>!a.code).forEach(a=>{a.code=newCode();putTeam(a)})}
+function hzView(){const L=hzs.filter(RL).sort((a,b)=>b.t-a.t),g=(k,lab)=>{const m=new Map();L.forEach(h=>{const x=k(h);if(x)m.set(x,(m.get(x)||0)+1)});return[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([x,n])=>`<div class="row" style="font-size:14px;padding:2px 0"><span>${esc(lab(x))}</span><b>${n}</b></div>`).join('')};
+ return `<div class="tip" style="margin-top:10px">Personnes hors de la zone Grand-Bassam – Modeste – Bonoua. Elles ne reçoivent pas d'artisan : servez-vous-en pour choisir la prochaine zone et pour les prévenir le jour où vous y arrivez.</div>
+ ${L.length?`<div class="card"><b>Par commune</b>${g(h=>h.ville,x=>x)}</div><div class="card"><b>Par besoin</b>${g(h=>h.s,x=>svc(x)?svc(x).n:x)}</div><button class="btn alt" data-hzcsv>Exporter pour Excel (CSV)</button>`+L.map(h=>`<div class="card"${h.ok?' style="opacity:.6"':''}><div class="row"><b>${esc(h.ville)}${h.q?' · '+esc(h.q):''}</b><span class="meta" style="font-size:13px">${new Date(h.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span></div><div style="margin-top:4px">${esc(svc(h.s)?svc(h.s).n:h.s)}${h.d?' – '+esc(h.d):''}</div><p class="meta" style="margin:4px 0 0">${esc(h.cn||'Sans nom')}${h.ct?' · '+telA(h.ct):' · pas de téléphone'}</p><div class="acts"><button class="chip${h.ok?' on':''}" data-hzok="${h.id}">${h.ok?'✓ Recontacté':'Marquer recontacté'}</button><button class="chip" style="color:var(--red)" data-hzdel="${h.id}">Supprimer</button></div></div>`).join(''):'<p class="empty">Aucune demande hors zone pour l\'instant.</p>'}`}
 function avisView(){const m=new Map();[...hAll(),...reqs.filter(r=>RL(r)&&r.k==='fini')].forEach(r=>m.set(r.id,r));const I=[...m.values()].filter(r=>r.note).sort((a,b)=>((b.avis&&b.avis.t)||hEnd(b))-((a.avis&&a.avis.t)||hEnd(a))),A=avis.filter(a=>a.src==='app'&&RL(a)).sort((a,b)=>b.t-a.t);
  const moy=L=>L.length?(L.reduce((s,x)=>s+x.note,0)/L.length).toFixed(1).replace('.',','):'–',bad=I.filter(r=>r.note<=2).length;
  return `<div class="wrap" style="padding-top:4px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">Note des artisans</div><b style="font-size:17px">${moy(I)} ★</b><div class="meta" style="font-size:12px">${I.length} note${I.length>1?'s':''}${bad?' · '+bad+' mauvaise'+(bad>1?'s':''):''}</div></div><div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">Note d'AlloDépann</div><b style="font-size:17px">${moy(A)} ★</b><div class="meta" style="font-size:12px">${A.length} avis</div></div></div>
@@ -772,7 +790,7 @@ function render(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===(view==='service'?'home':view)));
  const q=document.getElementById('q');if(q){q.oninput=()=>{filter=q.value;const p=q.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)}}
  const f=document.getElementById('f');if(f){
-  f.querySelector('#desc').oninput=e=>draft.desc=e.target.value;f.querySelector('#qr').onchange=e=>draft.q=e.target.value;
+  f.querySelector('#desc').oninput=e=>draft.desc=e.target.value;f.querySelector('#qr').onchange=e=>{if(e.target.value==='__hz'){e.target.value=draft.q||'';modal(hzForm(cur))}else draft.q=e.target.value};
   f.querySelector('#adr').oninput=e=>draft.adr=e.target.value;f.querySelector('#dt').onchange=e=>draft.dt=e.target.value;
   f.querySelector('#ph').onchange=e=>{const file=e.target.files[0];if(!file)return;const img=new Image();img.onload=()=>{const k=Math.min(1,640/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);draft.photo=c.toDataURL('image/jpeg',.6);URL.revokeObjectURL(img.src);render()};img.src=URL.createObjectURL(file)}}
 }
@@ -806,6 +824,8 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
  else if(t.id==='mf'){const c=calcM();if(!c.mo&&!c.mat)return toast('Indiquez au moins la main-d\'œuvre');const r=c.r;
   const upd=r.k==='devis';r.dv=buildDv(c);r.fin={mat:c.mat,mo:c.mo,dep:c.dep,com:c.com,art:c.art,total:c.total};r.mf={mats:c.mats,mo:c.mo,dep:c.dep,cmo:c.cmo,cmat:c.cmat};r.k='devis';r.rev=(r.rev||0)+1;put(r);close();render();toast(upd?'Devis modifié : le client est prévenu':'Devis envoyé au client')}
  else if(t.id==='cvf'){const c=cands.find(x=>x.id===t.dataset.id),ss=readBoxes(t,'cvs');if(!ss.length)return toast('Cochez au moins un métier');c.n=v('#cvn');c.ph=v('#cvp');c.ss=ss;c.q=v('#cvq');putCand(c);close();setTimeout(()=>{const b=document.createElement('button');b.dataset.cok=c.id;document.body.appendChild(b);b.click();b.remove()},50)}
+ else if(t.id==='hzf'){const h={id:'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),ville:v('#hzv'),q:v('#hzq'),s:v('#hzs'),d:v('#hzd'),ct:v('#hzt'),cn:v('#hzn'),t:Date.now(),uid:me.id||null};if(testOn())h.test=true;putHz(h);close();
+  modal(`<h2>Merci&nbsp;!</h2><p>Votre besoin est noté. ${h.ct?'Nous vous prévenons au <b>'+esc(h.ct)+'</b> dès que AlloDépann arrive à '+esc(h.ville.replace('Abidjan – ',''))+'.':'Revenez nous voir : nous ouvrons de nouvelles zones bientôt.'}</p><button class="btn alt" data-x>Fermer</button>`)}
  else if(t.id==='avf'){const r=R(t.dataset.id);if(!r)return close();r.avis={tags:readBoxes(t,'avt'),txt:v('#avx'),t:Date.now()};put(r);close();render();toast('Merci pour votre avis');setTimeout(stepCheck,300)}
  else if(t.id==='aaf'){const n=+v('#aan');if(!n)return toast('Touchez les étoiles pour noter');const a={id:'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),src:'app',note:n,txt:v('#aax'),cn:document.getElementById('aap').checked&&client&&client.n?prenom(client.n):'',ok:document.getElementById('aap').checked,t:Date.now(),uid:me.id||null,pub:false};if(testOn())a.test=true;putAvis(a);close();toast('Merci pour votre avis')}
  else if(t.id==='ckf'){const c=cands.find(x=>x.id===t.dataset.id);c.st='ko';c.why=v('#ckw');putCand(c);close();render();toast('Candidature non retenue')}
@@ -857,6 +877,11 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.tallok){const L=reqs.filter(RL);L.forEach(r=>{r.test=true;put(r)});const ids=new Set(L.map(r=>r.id));hist.filter(h=>!h.test&&!ids.has(h.id)).forEach(h=>{h.test=true;if(db)db.doc('hist/'+h.id).set(h).catch(()=>{});});if(!db)sv('ad_hist',hist);close();render();toast(L.length+' demandes classées en essais')}
  else if(d.tdelall){const n=reqs.filter(r=>r.test).length;modal(`<h2>Supprimer tous les essais&nbsp;?</h2><p>${n} demande${n>1?'s':''} d'essai ser${n>1?'ont':'a'} supprimée${n>1?'s':''} pour tout le monde, historique compris.</p><p class="meta">Les vraies demandes ne sont pas touchées. Cette action est définitive.</p><button class="btn" style="background:var(--red)" data-tsdelok="1">Oui, supprimer les essais</button><button class="btn alt" data-x>Non</button>`)}
  else if(d.tsdelok){const T=reqs.filter(r=>r.test),ids=new Set([...T.map(r=>r.id),...hist.filter(h=>h.test).map(h=>h.id)]);reqs=reqs.filter(r=>!r.test);hist=hist.filter(h=>!ids.has(h.id));T.forEach(r=>del(r.id));if(db)ids.forEach(id=>db.doc('hist/'+id).delete().catch(()=>{}));else sv('ad_hist',hist);close();render();toast('Essais supprimés')}
+ else if(d.hz){modal(hzForm(view==='service'?cur:''))}
+ else if(d.hzok){const h=hzs.find(x=>x.id===d.hzok);if(h){h.ok=!h.ok;putHz(h);render()}}
+ else if(d.hzdel){delHz(d.hzdel);render();toast('Supprimée')}
+ else if(t.hasAttribute('data-hzcsv')){const q=v=>{v=v==null?'':String(v);return /[";\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const rows=hzs.filter(RL).sort((a,b)=>b.t-a.t).map(h=>[new Date(h.t).toLocaleString('fr-FR'),h.ville,h.q,svc(h.s)?svc(h.s).n:h.s,h.d,h.cn,h.ct?'="'+h.ct+'"':'',h.ok?'oui':''].map(q).join(';'));
+  const f=new File(['\ufeff'+['Date;Commune ou ville;Quartier;Besoin;Précision;Nom;Téléphone;Recontacté',...rows].join('\r\n')],'allodepann-hors-zone-'+new Date().toISOString().slice(0,10)+'.csv',{type:'text/csv'}),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
  else if(d.aan){document.getElementById('aan').value=d.aan;document.querySelectorAll('#aas button').forEach(b=>b.classList.toggle('on',+b.dataset.aan<=+d.aan))}
  else if(d.avis){const r=R(d.avis)||myHist().find(x=>x.id===d.avis);if(!r||!R(d.avis))return toast('Cette demande n\'est plus modifiable');modal(avisForm(R(d.avis)))}
  else if(d.avapp){modal(avisAppForm())}
@@ -926,7 +951,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='46';
+const APP_V='47';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
