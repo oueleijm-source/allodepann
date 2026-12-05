@@ -212,7 +212,10 @@ const backfill=()=>{if(!db||!histSub||dbState!=='live')return;reqs.filter(r=>(r.
 function subHist(){subCand();if(histSub||!db||!canAdmin())return;histSub=true;
  db.collection('hist').onSnapshot(s=>{histErr=false;hist=s.docs.map(x=>clean(x.data()));backfill();refresh()},()=>{histErr=true;refresh()})}
 async function put(r){evAdd(r);if(r.k==='fini'||r.k==='annule')archive(r);badge();if(!db)return persistLocal();try{await db.doc('reqs/'+r.id).set(clean(r))}catch(e){dbErr(e)}}
-let cands=ld('ad_cand',[]),candSub=false,cfil='new';
+let cands=ld('ad_cand',[]),candSub=false,cfil='new',avis=ld('ad_avis',[]),avisSub=false;
+async function putAvis(a){const i=avis.findIndex(x=>x.id===a.id);if(i>=0)avis[i]=a;else avis.push(a);if(!db)return sv('ad_avis',avis);try{await db.doc('avis/'+a.id).set(clean(a))}catch(e){dbErr(e)}}
+async function delAvis(id){avis=avis.filter(x=>x.id!==id);if(!db)return sv('ad_avis',avis);try{await db.doc('avis/'+id).delete()}catch(e){dbErr(e)}}
+function subAvis(){if(avisSub||!db)return;avisSub=true;db.collection('avis').onSnapshot(s=>{avis=s.docs.map(x=>clean(x.data()));sv('ad_avis',avis.filter(a=>a.pub));refresh()},()=>{avisSub=false})}
 async function putCand(c){const i=cands.findIndex(x=>x.id===c.id);if(i>=0)cands[i]=c;else cands.push(c);if(!db)return sv('ad_cand',cands);try{await db.doc('cand/'+c.id).set(clean(c))}catch(e){dbErr(e)}}
 async function delCand(id){cands=cands.filter(x=>x.id!==id);if(!db)return sv('ad_cand',cands);try{await db.doc('cand/'+id).delete()}catch(e){dbErr(e)}}
 function subCand(){if(candSub||!db||!canAdmin())return;candSub=true;db.collection('cand').onSnapshot(s=>{cands=s.docs.map(x=>clean(x.data())).sort((a,b)=>b.t-a.t);refresh()},()=>{candSub=false})}
@@ -290,7 +293,7 @@ function dispatch(r){
 const dispatchAll=()=>{if(canAdmin()&&fbMode&&db&&saKey())reqs.forEach(r=>{dispatch(r)})};
 function ding(){try{if(navigator.vibrate)navigator.vibrate([300,150,300,150,300]);const A=new(window.AudioContext||window.webkitAudioContext)(),g=A.createGain();g.connect(A.destination);g.gain.value=.25;[0,.45].forEach(d=>{const o=A.createOscillator();o.frequency.value=d?1175:880;o.connect(g);o.start(A.currentTime+d);o.stop(A.currentTime+d+.3)});setTimeout(()=>A.close(),1500)}catch(e){}}
 /* Alerte gérant : nouvelle demande, constat reçu, devis refusé ou validé — sur chaque téléphone gérant */
-const gEv=r=>r.k==='acc'?'acc':r.k==='constat'&&r.rap?'rap':r.k==='refus'?'refus':r.k==='travaux'?'ok':r.k==='annule'&&!r.motif?'cx':'';
+const gEv=r=>r.k==='fini'&&r.note&&r.note<=2?'bad':r.k==='acc'?'acc':r.k==='constat'&&r.rap?'rap':r.k==='refus'?'refus':r.k==='travaux'?'ok':r.k==='annule'&&!r.motif?'cx':'';
 function gerCheck(){
  if(!canAdmin()||!me.owner&&db||forceUpd||forceStep||(db&&dbState!=='live')||document.getElementById('modal').classList.contains('on'))return false;
  let gs=ld('ad_gseen',null);const K=r=>r.id+':'+gEv(r);
@@ -299,10 +302,10 @@ function gerCheck(){
  if(c){gs['cand:'+c.id]=1;sv('ad_gseen',gs);forceStep=true;ding();modal(`<h2>${c.test?'[Essai] ':''}Nouvelle candidature d'artisan${c.voice?' 🎤':''}</h2><p><b>${esc(c.n||'Inscription vocale')}</b> · ${telA(c.ph)}<br>${c.ss.map(x=>esc(svc(x)?svc(x).n:x)).join(', ')}<br>${esc(c.q)} · ${esc(c.exp||'')}</p><button class="btn or" data-gcand="1">Voir la candidature</button><button class="btn alt" data-gerlater="1">Plus tard</button>`);return true}
  const r=reqs.find(x=>gEv(x)&&!gs[K(x)]);if(!r)return false;
  gs[K(r)]=1;const keep=new Set([...reqs.map(x=>K(x)),...cands.map(x=>'cand:'+x.id)]);Object.keys(gs).forEach(k=>{if(!keep.has(k))delete gs[k]});sv('ad_gseen',gs);
- const s=svc(r.s),e=gEv(r),n=reqs.filter(todo).length,T={acc:'Nouvelle demande',rap:'Constat reçu : devis à établir',refus:'Devis refusé par le client',ok:'Devis validé par le client',cx:'Demande annulée par le client'}[e];
+ const s=svc(r.s),e=gEv(r),n=reqs.filter(todo).length,T={acc:'Nouvelle demande',rap:'Constat reçu : devis à établir',refus:'Devis refusé par le client',ok:'Devis validé par le client',cx:'Demande annulée par le client',bad:'Mauvaise note : '+r.note+' étoile'+(r.note>1?'s':'')}[e];
  forceStep=true;ding();
- modal(`<h2>${r.test?'[Essai] ':''}${T}</h2><p><b>${esc(s?s.n:r.s)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''} · ${esc(r.when)}${r.art?'<br>Artisan : '+esc(r.art.n):''}${e==='ok'&&r.fin?'<br>Montant : <b>'+fmt(r.fin.total)+'</b>':''}</p>${n>1?`<p class="meta">${n} demandes à traiter au total.</p>`:''}
- <button class="btn or" data-gerok="1">${e==='ok'||e==='cx'?'Voir dans Gestion':'Traiter maintenant'}</button><button class="btn alt" data-gerlater="1">Plus tard</button>`);return true}
+ modal(`<h2>${r.test?'[Essai] ':''}${T}</h2><p><b>${esc(s?s.n:r.s)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''} · ${esc(r.when)}${r.art?'<br>Artisan : '+esc(r.art.n):''}${e==='ok'&&r.fin?'<br>Montant : <b>'+fmt(r.fin.total)+'</b>':''}${e==='bad'&&r.avis?'<br>'+(r.avis.tags||[]).map(esc).join(', ')+(r.avis.txt?'<br>« '+esc(r.avis.txt)+' »':''):''}</p>${e==='bad'?'<p class="meta">Rappelez le client pour comprendre et régler le problème.</p>':''}${n>1?`<p class="meta">${n} demandes à traiter au total.</p>`:''}
+ <button class="btn or" data-gerok="1"${e==='bad'?' data-gavis="1"':''}>${e==='ok'||e==='cx'||e==='bad'?'Voir dans Gestion':'Traiter maintenant'}</button><button class="btn alt" data-gerlater="1">Plus tard</button>`);return true}
 function artCheck(){
  if(!artLock||!meArt||forceUpd||forceStep||document.getElementById('modal').classList.contains('on'))return;
  const as=ld('ad_artseen',{}),aK=x=>x.k+':'+(x.rev||0);
@@ -342,6 +345,8 @@ function home(){
  <div class="wrap">${list.length?FAM.map(([t,ids])=>{const L=list.filter(s=>ids.includes(s.id));return L.length?`<h3 class="fam">${t}</h3><div class="grid">${L.map(s=>`<button class="tile" data-s="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`:''}).join(''):'<p class="empty">Aucun service trouvé. Essayez un autre mot.</p>'}
  <button class="urg" id="urg"><span class="dot"></span><span><b>C'est urgent&nbsp;?</b>Choisissez le service : nous envoyons un artisan au plus vite.</span></button>
  <div class="sos">Danger immédiat (incendie, fuite de gaz, électrocution) : Pompiers <a href="tel:180">180</a> · SAMU <a href="tel:185">185</a> · Police <a href="tel:110">110</a></div>
+${avisPub().length?`<h3 style="margin:22px 0 8px">Ce que disent nos clients</h3>${avisPub().slice(0,4).map(a=>`<div class="card" style="margin-top:8px"><div class="row"><span>${stars(a.note)}</span><span class="meta" style="font-size:13px">${a.src==='int'&&svc(a.s)?esc(svc(a.s).n):'AlloDépann'}</span></div>${a.txt?`<p style="margin:6px 0 0">« ${esc(a.txt)} »</p>`:(a.tags||[]).length?`<p style="margin:6px 0 0">${a.tags.map(esc).join(' · ')}</p>`:''}<p class="meta" style="margin:4px 0 0">${a.cn?esc(a.cn):'Un client'}${a.art?' · artisan : '+esc(a.art):''}</p></div>`).join('')}`:''}
+ <button class="card" data-avapp="1" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit"><span style="font-size:26px;flex:none">💬</span><span><b>Donnez votre avis</b><br><span class="meta">Une remarque, une idée, un problème : dites-le-nous.</span></span></button>
  <button class="card" data-go="join" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit"><span class="ic" style="flex:none">${icon('macon')}</span><span><b>Vous êtes artisan&nbsp;?</b><br><span class="meta">Rejoignez AlloDépann et recevez des clients près de chez vous.</span></span></button>${CT()?`<p class="note" style="text-align:center">Service client AlloDépann : ${telA(CT())}${PAY()?' · '+esc(PAY()):''}</p>`:''}</div>`}
 
 const EXP=['Moins d\'1 an','1 à 3 ans','3 à 5 ans','5 à 10 ans','Plus de 10 ans'],EQ=['Mes propres outils','Moto','Voiture ou tricycle','Un ou plusieurs aides'],JDISP=['Tous les jours','En semaine','Le week-end','Le soir','Urgences (jour et nuit)'];
@@ -351,6 +356,19 @@ const SAY={all:"Bienvenue chez AlloDépann. Pour vous inscrire, vous n'avez rien
  s4:"Appuyez sur le bouton vert pour envoyer. Nous vous appellerons."};
 function say(k){try{const s=speechSynthesis;s.cancel();const u=new SpeechSynthesisUtterance(SAY[k]||k);u.lang='fr-FR';u.rate=.92;const v=s.getVoices().find(x=>/^fr/i.test(x.lang));if(v)u.voice=v;s.speak(u)}catch(e){}}
 /* ---- Lecture du message : numéro, métiers, quartier, nom, expérience ---- */
+const TAGP=['Ponctuel','Travail propre','Poli et respectueux','Prix correct','Rapide','Bons conseils'],TAGN=['En retard','Travail mal fait','Pas terminé','Impoli','Trop cher','Ne répondait pas'];
+const stars=n=>'<span style="color:#f59e0b;letter-spacing:1px">'+'★'.repeat(n)+'</span><span style="color:var(--line)">'+'★'.repeat(5-n)+'</span>';
+function avisForm(r){const L=r.note>=4?TAGP:TAGN,A=r.avis||{};
+ return `<form id="avf" data-id="${r.id}"><h2>Merci&nbsp;! ${stars(r.note)}</h2><p>${r.note>=4?'Qu\'avez-vous apprécié':'Qu\'est-ce qui n\'a pas été'} avec <b>${esc(prenom(r.art&&r.art.n))}</b>&nbsp;?</p>
+ <div class="chips" style="margin-top:6px">${L.map(x=>`<label class="chip" style="cursor:pointer"><input type="checkbox" name="avt" value="${esc(x)}"${(A.tags||[]).includes(x)?' checked':''} style="width:16px;height:16px;margin:0 6px 0 0;vertical-align:-2px">${esc(x)}</label>`).join('')}</div>
+ <label class="l" for="avx">Votre commentaire (facultatif)</label><textarea id="avx" rows="3" placeholder="${r.note>=4?'Ex. : arrivé à l\'heure, très bon travail, je recommande.':'Dites-nous ce qui s\'est passé : nous allons régler le problème.'}">${esc(A.txt||'')}</textarea>
+ <button class="btn or" type="submit">Envoyer mon avis</button><button type="button" class="btn alt" data-x>Passer</button></form>`}
+function avisAppForm(){return `<form id="aaf"><h2>Votre avis sur AlloDépann</h2><p class="meta">Le service, l'application, les prix, vos idées : tout nous aide à nous améliorer.</p>
+ <div class="stars" style="text-align:center" id="aas">${[1,2,3,4,5].map(n=>`<button type="button" data-aan="${n}" aria-label="${n} étoile${n>1?'s':''}">★</button>`).join('')}</div><input type="hidden" id="aan" value="">
+ <label class="l" for="aax">Votre message</label><textarea id="aax" rows="4" required placeholder="Ex. : service rapide, mais j'aimerais pouvoir payer en espèces…"></textarea>
+ <label style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" id="aap" style="width:20px;height:20px" checked> <span>AlloDépann peut afficher mon avis avec mon prénom</span></label>
+ <button class="btn or" type="submit">Envoyer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`}
+const avisPub=()=>avis.filter(a=>a.pub&&RL(a)).sort((a,b)=>b.t-a.t);
 const NOA=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 const NU={zero:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16},NT={vingt:20,vingts:20,trente:30,quarante:40,cinquante:50,soixante:60};
 function wordsToDigits(txt){const w=NOA(txt).replace(/[-,.;:!?]/g,' ').replace(/\+\s*225/g,' ').split(/\s+/).filter(Boolean);let out='',i=0;const sep=()=>{out+=' '};
@@ -481,23 +499,25 @@ function myHist(){const o=ld('ad_myhist',{});let ch=false;
  if(ch)sv('ad_myhist',o);return Object.values(o).sort((a,b)=>hEnd(b)-hEnd(a))}
 function histC(){const L=myHist(),dd=t=>t?new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'';
  return `<div class="wrap"><div class="ph"><h2 style="margin:0">AlloDépann</h2><p class="meta" style="margin:2px 0 10px">Historique de mes demandes${client&&client.n?' · '+esc(client.n):''}${CT()?' · Contact '+esc(CT().split('/').map(x=>x.trim()).join(' ou ')):''} · imprimé le ${dd(Date.now())}</p></div>
+ <button class="card noprint" data-avapp="1" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;margin-top:0"><span style="font-size:26px">💬</span><span><b>Donnez votre avis sur AlloDépann</b><br><span class="meta">Vos remarques et vos idées nous aident à nous améliorer.</span></span></button>
  <h2 style="margin:6px 0 4px" class="noprint">Mon historique</h2><p class="meta noprint" style="margin:0 0 6px">Vos demandes terminées ou annulées. Vous pouvez les imprimer ou les enregistrer en PDF.</p>
  ${L.length?`<button class="btn or noprint" data-hprint="">Imprimer tout l'historique</button>`+L.map(r=>{const s=svc(r.s)||{n:r.s},ok=r.k==='fini';
   return `<div class="card hc" data-hid="${r.id}"><div class="row"><b>${esc(s.n)}</b><span class="badge ${ok?'':'r'}">${ok?'Terminée':'Annulée'}</span></div>
   <div class="meta">N° ${esc(r.id.toUpperCase())} · demandée le ${dd(r.t)} · ${ok?'terminée':'annulée'} le ${dd(hEnd(r))}</div>
   <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div><div class="meta">${esc(r.q)}${r.adr?' · '+esc(r.adr):''}${r.art?' · Artisan : '+esc(prenom(r.art.n)):''}</div>
   ${ok&&r.dv&&r.dv.length?devisHtml(r):''}
-  ${ok?(r.note?`<p class="meta">Votre note : ${'★'.repeat(r.note)}${'☆'.repeat(5-r.note)}</p>`:`<p class="meta noprint">Notez l'artisan :</p><div class="stars noprint" data-rate="${r.id}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} étoile${n>1?'s':''}">★</button>`).join('')}</div>`):`<p class="meta">Motif : ${esc(r.motif||'annulée à votre demande')}</p>`}
+  ${ok?(r.note?`<p class="meta">Votre note : ${stars(r.note)}${r.avis&&(r.avis.tags||[]).length?' · '+r.avis.tags.map(esc).join(', '):''}</p>${r.avis&&r.avis.txt?`<p class="meta" style="margin-top:0">« ${esc(r.avis.txt)} »</p>`:''}${R(r.id)?`<button class="chip noprint" data-avis="${r.id}">${r.avis?'Modifier mon avis':'Ajouter un commentaire'}</button>`:''}`:`<p class="meta noprint">Notez l'artisan :</p><div class="stars noprint" data-rate="${r.id}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} étoile${n>1?'s':''}">★</button>`).join('')}</div>`):`<p class="meta">Motif : ${esc(r.motif||'annulée à votre demande')}</p>`}
   <button class="btn alt noprint" data-hprint="${r.id}">Imprimer cette demande</button></div>`}).join('')
  :'<p class="empty">Aucune demande terminée pour l\'instant.<br>Vos demandes apparaissent ici une fois terminées ou annulées.</p>'}</div>`}
 
 function admin(){
  const com=reqs.filter(r=>RL(r)&&['travaux','fini'].includes(r.k)&&r.fin).reduce((x,r)=>x+r.fin.com,0);
  const head=`<div class="wrap" style="padding-bottom:0"><h2 style="margin:6px 0 4px">Gestion</h2><p class="meta" style="margin:0 0 12px">Envoyer les artisans, établir les devis, suivre les demandes.</p>
- <div class="tabs" style="flex-wrap:wrap"><button class="chip${atab==='dem'?' on':''}" data-atab="dem">Demandes (${reqs.length})</button><button class="chip${atab==='team'?' on':''}" data-atab="team">Mes artisans (${team.length})</button><button class="chip${atab==='cand'?' on':''}" data-atab="cand">Candidatures${cands.filter(c=>c.st==='new').length?' ('+cands.filter(c=>c.st==='new').length+')':''}</button><button class="chip${atab==='hist'?' on':''}" data-atab="hist">Historique</button><button class="chip${atab==='cfg'?' on':''}" data-atab="cfg">Réglages</button></div></div>`;
+ <div class="tabs" style="flex-wrap:wrap"><button class="chip${atab==='dem'?' on':''}" data-atab="dem">Demandes (${reqs.length})</button><button class="chip${atab==='team'?' on':''}" data-atab="team">Mes artisans (${team.length})</button><button class="chip${atab==='cand'?' on':''}" data-atab="cand">Candidatures${cands.filter(c=>c.st==='new').length?' ('+cands.filter(c=>c.st==='new').length+')':''}</button><button class="chip${atab==='avis'?' on':''}" data-atab="avis">Avis</button><button class="chip${atab==='hist'?' on':''}" data-atab="hist">Historique</button><button class="chip${atab==='cfg'?' on':''}" data-atab="cfg">Réglages</button></div></div>`;
  if(atab==='cfg')return head+cfgView();
  if(atab==='hist')return head+histView();
  if(atab==='cand')return head+candView();
+ if(atab==='avis')return head+avisView();
  if(atab==='team')return head+`<form class="wrap" id="tf" style="padding-top:4px">
  <div class="card" style="margin-top:0"><h3>Ajouter un artisan</h3>
  <label class="l" for="tn">Nom</label><input type="text" id="tn" required>
@@ -566,9 +586,9 @@ function histView(){
  </div>`}
 function histCsv(){
  const q=v=>{v=v==null?'':String(v);return /[";\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},tx=v=>v?'="'+String(v).replace(/"/g,'')+'"':'',hrs=(a,b)=>a&&b?Math.round((b-a)/36e5*10)/10:'';
- const H=['N°','Date demande','Date fin ou annulation','Statut','Service','Famille','Besoin','Description','Quartier','Secteur','Adresse','Client','Téléphone client','Artisan','Téléphone artisan','Matériel (FCFA)','Main-d\'œuvre (FCFA)','Total client (FCFA)','Commission (FCFA)','Part artisan (FCFA)','Note (sur 5)','Motif annulation','Précisions annulation','Annulée à l\'étape','Devis refusés','Délai demande › fin (heures)','Retirée de la liste','WhatsApp touché','WhatsApp reçu','WhatsApp autre numéro'];
+ const H=['N°','Date demande','Date fin ou annulation','Statut','Service','Famille','Besoin','Description','Quartier','Secteur','Adresse','Client','Téléphone client','Artisan','Téléphone artisan','Matériel (FCFA)','Main-d\'œuvre (FCFA)','Total client (FCFA)','Commission (FCFA)','Part artisan (FCFA)','Note (sur 5)','Motif annulation','Précisions annulation','Annulée à l\'étape','Devis refusés','Délai demande › fin (heures)','Retirée de la liste','WhatsApp touché','WhatsApp reçu','WhatsApp autre numéro','Avis (points)','Avis (commentaire)'];
  const rows=hList().map(h=>{const ev=h.ev||[],at=k=>(ev.find(x=>x.k===k)||{}).t,f=h.fin||{},fam=(FAM.find(([,ids])=>ids.includes(h.s))||[''])[0];
-  return[h.id.toUpperCase(),dFr(h.t),dFr(hEnd(h)),h.k==='fini'?'Terminée':'Annulée',svc(h.s)?svc(h.s).n:h.s,fam,h.pb,h.desc,h.q,sect(h.q),h.adr,h.cn,tx(h.ct),h.art&&h.art.n,tx(h.art&&h.art.ph),h.k==='fini'?f.mat||0:'',h.k==='fini'?(f.mo||0)+(f.dep||0):'',h.k==='fini'?hTot(h):'',h.k==='fini'?f.com||0:'',h.k==='fini'?f.art||0:'',h.note,h.motif,h.motifTxt,h.k==='annule'&&h.prevK?LBL(h.prevK,h.s):'',ev.filter(x=>x.k==='refus').length||'',h.k==='fini'?hrs(h.t,at('fini')):'',h.delT?'oui':'',h.waT?(h.waN||1)+' fois':'non',h.waR?'oui':'non',h.waR&&h.waR.autre?tx(h.waR.autre==='?'?'oui':h.waR.autre):''].map(q).join(';')});
+  return[h.id.toUpperCase(),dFr(h.t),dFr(hEnd(h)),h.k==='fini'?'Terminée':'Annulée',svc(h.s)?svc(h.s).n:h.s,fam,h.pb,h.desc,h.q,sect(h.q),h.adr,h.cn,tx(h.ct),h.art&&h.art.n,tx(h.art&&h.art.ph),h.k==='fini'?f.mat||0:'',h.k==='fini'?(f.mo||0)+(f.dep||0):'',h.k==='fini'?hTot(h):'',h.k==='fini'?f.com||0:'',h.k==='fini'?f.art||0:'',h.note,h.motif,h.motifTxt,h.k==='annule'&&h.prevK?LBL(h.prevK,h.s):'',ev.filter(x=>x.k==='refus').length||'',h.k==='fini'?hrs(h.t,at('fini')):'',h.delT?'oui':'',h.waT?(h.waN||1)+' fois':'non',h.waR?'oui':'non',h.waR&&h.waR.autre?tx(h.waR.autre==='?'?'oui':h.waR.autre):'',h.avis?(h.avis.tags||[]).join(', '):'',h.avis?h.avis.txt:''].map(q).join(';')});
  return new File(['\ufeff'+[H.join(';'),...rows].join('\r\n')],'allodepann-historique-'+new Date().toISOString().slice(0,10)+'.csv',{type:'text/csv'})}
 function finHtml(r){if(!r.fin)return'';const f=r.fin;
  return `<div class="row meta" style="margin-top:8px"><span>Part artisan</span><span style="white-space:nowrap">${fmt(f.art)}</span></div><div class="row" style="color:var(--ok);font-weight:600"><span>Commission</span><span style="white-space:nowrap">${fmt(f.com)}</span></div>`}
@@ -637,6 +657,13 @@ const svcBoxes=(sel,idp)=>`<div class="svcb">${FAM.map(([t,ids])=>`<div class="m
 const readBoxes=(form,idp)=>[...form.querySelectorAll('input[name="'+idp+'"]:checked')].map(x=>x.value);
 const newCode=()=>{let c;do{c=String(1000+Math.floor(Math.random()*9000))}while(c===String(CONF.adminCode)||team.some(a=>a.code===c));return c};
 function fixCodes(){team.filter(a=>!a.code).forEach(a=>{a.code=newCode();putTeam(a)})}
+function avisView(){const m=new Map();[...hAll(),...reqs.filter(r=>RL(r)&&r.k==='fini')].forEach(r=>m.set(r.id,r));const I=[...m.values()].filter(r=>r.note).sort((a,b)=>((b.avis&&b.avis.t)||hEnd(b))-((a.avis&&a.avis.t)||hEnd(a))),A=avis.filter(a=>a.src==='app'&&RL(a)).sort((a,b)=>b.t-a.t);
+ const moy=L=>L.length?(L.reduce((s,x)=>s+x.note,0)/L.length).toFixed(1).replace('.',','):'–',bad=I.filter(r=>r.note<=2).length;
+ return `<div class="wrap" style="padding-top:4px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">Note des artisans</div><b style="font-size:17px">${moy(I)} ★</b><div class="meta" style="font-size:12px">${I.length} note${I.length>1?'s':''}${bad?' · '+bad+' mauvaise'+(bad>1?'s':''):''}</div></div><div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">Note d'AlloDépann</div><b style="font-size:17px">${moy(A)} ★</b><div class="meta" style="font-size:12px">${A.length} avis</div></div></div>
+ <p class="meta" style="margin:10px 0 0">« Afficher sur l'accueil » montre l'avis à tous les clients (4 au maximum, les plus récents). Un avis sur l'application n'est affichable que si le client l'a accepté.</p>
+ <h3 style="margin:16px 0 4px">Avis sur AlloDépann</h3>${A.length?A.map(a=>`<div class="card"><div class="row"><span>${stars(a.note)}</span><span class="meta" style="font-size:13px">${new Date(a.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span></div><p style="margin:6px 0 0">« ${esc(a.txt)} »</p><p class="meta" style="margin:4px 0 0">${a.cn?esc(a.cn):'Client anonyme'}${a.ok?'':' · ne souhaite pas être affiché'}</p>
+  <div class="acts">${a.ok?`<button class="chip${a.pub?' on':''}" data-avtog="${a.id}">${a.pub?'✓ Affiché sur l\'accueil':'Afficher sur l\'accueil'}</button>`:''}<button class="chip" style="color:var(--red)" data-avdel="${a.id}">Supprimer</button></div></div>`).join(''):'<p class="empty" style="padding:16px">Aucun avis pour l\'instant.</p>'}
+ <h3 style="margin:16px 0 4px">Avis sur les artisans</h3>${I.length?I.slice(0,60).map(r=>{const pub=avis.some(a=>a.id==='i'+r.id);return `<div class="card"${r.note<=2?' style="border-color:var(--red)"':''}><div class="row"><span>${stars(r.note)} <b>${esc(r.art?r.art.n:'')}</b></span><span class="meta" style="font-size:13px">${esc(svc(r.s)?svc(r.s).n:r.s)}</span></div>${r.avis&&(r.avis.tags||[]).length?`<p class="meta" style="margin:4px 0 0">${r.avis.tags.map(esc).join(' · ')}</p>`:''}${r.avis&&r.avis.txt?`<p style="margin:6px 0 0">« ${esc(r.avis.txt)} »</p>`:''}<p class="meta" style="margin:4px 0 0">${esc(r.cn)} · ${telA(r.ct)} · ${dFr(hEnd(r))}</p>${r.note>=4?`<div class="acts"><button class="chip${pub?' on':''}" data-avpub="${r.id}">${pub?'✓ Affiché sur l\'accueil':'Afficher sur l\'accueil'}</button></div>`:''}</div>`}).join(''):'<p class="empty" style="padding:16px">Aucune note pour l\'instant.</p>'}</div>`}
 function candView(){const F={new:'Nouvelles',ok:'Acceptées',ko:'Non retenues'},L=cands.filter(c=>c.st===cfil).sort((a,b)=>b.t-a.t),lien=location.origin+location.pathname;
  return `<div class="wrap" style="padding-top:4px"><div class="chips" style="margin-top:0">${Object.entries(F).map(([k,l])=>`<button class="chip${cfil===k?' on':''}" data-cfil="${k}">${l} · ${cands.filter(c=>c.st===k).length}</button>`).join('')}</div>
  <p class="meta" style="margin:8px 0 0">Les artisans s'inscrivent depuis l'accueil (« Vous êtes artisan ? »). Lien direct à partager : <b>${esc(lien)}#rejoindre</b></p>
@@ -695,7 +722,9 @@ function artV(){
  const out=artLock&&!canAdmin()?'<button class="btn alt" data-artout style="margin-top:24px">Quitter l\'espace artisan</button>':'';
  if(!team.length)return `<div class="wrap"><h2 style="margin:6px 0 6px">Espace artisan</h2><p class="empty">Aucun artisan enregistré.<br>Le gérant doit d'abord vous ajouter dans Gestion › Mes artisans.</p></div>`;
  const M=me?reqs.filter(r=>r.art&&r.art.id===me.id).slice().reverse():[];
- return `<div class="wrap"><h2 style="margin:6px 0 6px">Espace artisan</h2><p class="meta" style="margin:0">Vos missions, vos constats, vos travaux validés.</p>${sel}${me&&artLock&&!canAdmin()&&fbMode?pushCard():''}
+ const MA=me?[...new Map([...hist,...reqs].filter(r=>RL(r)&&r.art&&r.art.id===me.id&&r.k==='fini'&&r.note).map(r=>[r.id,r])).values()].sort((a,b)=>hEnd(b)-hEnd(a)):[];
+ const mesAvis=MA.length?`<div class="card"><div class="row"><b>Mes avis clients</b><span>${stars(Math.round(MA.reduce((s,r)=>s+r.note,0)/MA.length))} <b>${(MA.reduce((s,r)=>s+r.note,0)/MA.length).toFixed(1).replace('.',',')}</b></span></div><p class="meta" style="margin:2px 0 6px">${MA.length} note${MA.length>1?'s':''}. Les clients bien servis vous font travailler davantage.</p>${MA.slice(0,5).map(r=>`<div style="border-top:1px solid var(--line);padding:6px 0;font-size:14px">${stars(r.note)} · ${esc(svc(r.s)?svc(r.s).n:'')}${r.avis&&(r.avis.tags||[]).length?'<br><span class="meta">'+r.avis.tags.map(esc).join(' · ')+'</span>':''}${r.avis&&r.avis.txt?'<br>« '+esc(r.avis.txt)+' »':''}</div>`).join('')}</div>`:'';
+ return `<div class="wrap"><h2 style="margin:6px 0 6px">Espace artisan</h2><p class="meta" style="margin:0">Vos missions, vos constats, vos travaux validés.</p>${sel}${mesAvis}${me&&artLock&&!canAdmin()&&fbMode?pushCard():''}
  ${me?(M.length?M.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let b='';
  if(r.k==='constat'&&!r.rap)b=`<div class="tip">Allez constater sur place (${esc(r.visite)}), puis renseignez le matériel et votre main-d'œuvre.</div><button class="btn or" data-rap="${r.id}">Renseigner le constat</button>`;
  else if(r.k==='constat')b=`${rapHtml(r)}<p class="meta">Envoyé au gérant : il prépare le devis du client.</p><button class="btn alt" data-rap="${r.id}">Modifier le constat</button>`;
@@ -777,6 +806,8 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
  else if(t.id==='mf'){const c=calcM();if(!c.mo&&!c.mat)return toast('Indiquez au moins la main-d\'œuvre');const r=c.r;
   const upd=r.k==='devis';r.dv=buildDv(c);r.fin={mat:c.mat,mo:c.mo,dep:c.dep,com:c.com,art:c.art,total:c.total};r.mf={mats:c.mats,mo:c.mo,dep:c.dep,cmo:c.cmo,cmat:c.cmat};r.k='devis';r.rev=(r.rev||0)+1;put(r);close();render();toast(upd?'Devis modifié : le client est prévenu':'Devis envoyé au client')}
  else if(t.id==='cvf'){const c=cands.find(x=>x.id===t.dataset.id),ss=readBoxes(t,'cvs');if(!ss.length)return toast('Cochez au moins un métier');c.n=v('#cvn');c.ph=v('#cvp');c.ss=ss;c.q=v('#cvq');putCand(c);close();setTimeout(()=>{const b=document.createElement('button');b.dataset.cok=c.id;document.body.appendChild(b);b.click();b.remove()},50)}
+ else if(t.id==='avf'){const r=R(t.dataset.id);if(!r)return close();r.avis={tags:readBoxes(t,'avt'),txt:v('#avx'),t:Date.now()};put(r);close();render();toast('Merci pour votre avis');setTimeout(stepCheck,300)}
+ else if(t.id==='aaf'){const n=+v('#aan');if(!n)return toast('Touchez les étoiles pour noter');const a={id:'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),src:'app',note:n,txt:v('#aax'),cn:document.getElementById('aap').checked&&client&&client.n?prenom(client.n):'',ok:document.getElementById('aap').checked,t:Date.now(),uid:me.id||null,pub:false};if(testOn())a.test=true;putAvis(a);close();toast('Merci pour votre avis')}
  else if(t.id==='ckf'){const c=cands.find(x=>x.id===t.dataset.id);c.st='ko';c.why=v('#ckw');putCand(c);close();render();toast('Candidature non retenue')}
  else if(t.id==='wr'){const r=R(t.dataset.id),o=(t.querySelector('input[name=wo]:checked')||{}).value;r.waR={t:Date.now(),autre:o==='autre'?(v('#wan')||'?'):''};put(r);close();render();toast('WhatsApp noté')}
  else if(t.id==='gx'){const r=R(t.dataset.id),m=v('#gxm');if(!m)return toast('Choisissez un motif');gxPend={id:r.id,m,txt:v('#gxt')};
@@ -826,6 +857,12 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.tallok){const L=reqs.filter(RL);L.forEach(r=>{r.test=true;put(r)});const ids=new Set(L.map(r=>r.id));hist.filter(h=>!h.test&&!ids.has(h.id)).forEach(h=>{h.test=true;if(db)db.doc('hist/'+h.id).set(h).catch(()=>{});});if(!db)sv('ad_hist',hist);close();render();toast(L.length+' demandes classées en essais')}
  else if(d.tdelall){const n=reqs.filter(r=>r.test).length;modal(`<h2>Supprimer tous les essais&nbsp;?</h2><p>${n} demande${n>1?'s':''} d'essai ser${n>1?'ont':'a'} supprimée${n>1?'s':''} pour tout le monde, historique compris.</p><p class="meta">Les vraies demandes ne sont pas touchées. Cette action est définitive.</p><button class="btn" style="background:var(--red)" data-tsdelok="1">Oui, supprimer les essais</button><button class="btn alt" data-x>Non</button>`)}
  else if(d.tsdelok){const T=reqs.filter(r=>r.test),ids=new Set([...T.map(r=>r.id),...hist.filter(h=>h.test).map(h=>h.id)]);reqs=reqs.filter(r=>!r.test);hist=hist.filter(h=>!ids.has(h.id));T.forEach(r=>del(r.id));if(db)ids.forEach(id=>db.doc('hist/'+id).delete().catch(()=>{}));else sv('ad_hist',hist);close();render();toast('Essais supprimés')}
+ else if(d.aan){document.getElementById('aan').value=d.aan;document.querySelectorAll('#aas button').forEach(b=>b.classList.toggle('on',+b.dataset.aan<=+d.aan))}
+ else if(d.avis){const r=R(d.avis)||myHist().find(x=>x.id===d.avis);if(!r||!R(d.avis))return toast('Cette demande n\'est plus modifiable');modal(avisForm(R(d.avis)))}
+ else if(d.avapp){modal(avisAppForm())}
+ else if(d.avpub){const r=R(d.avpub)||hAll().find(x=>x.id===d.avpub);if(!r)return;const id='i'+r.id,ex=avis.find(a=>a.id===id);if(ex){delAvis(id);toast('Retiré de l\'accueil')}else{putAvis({id,src:'int',rid:r.id,note:r.note,txt:r.avis&&r.avis.txt||'',tags:r.avis&&r.avis.tags||[],cn:prenom(r.cn),s:r.s,art:r.art?prenom(r.art.n):'',t:r.avis&&r.avis.t||Date.now(),pub:true});toast('Affiché sur l\'accueil')}render()}
+ else if(d.avtog){const a=avis.find(x=>x.id===d.avtog);if(a){a.pub=!a.pub;putAvis(a);render();toast(a.pub?'Affiché sur l\'accueil':'Retiré de l\'accueil')}}
+ else if(d.avdel){delAvis(d.avdel);render();toast('Avis supprimé')}
  else if(d.say){say(d.say)}
  else if(d.vread){if(vinfo&&vinfo.ph)say('Votre numéro est : '+vinfo.ph.replace(/^0/,'zéro ').split(' ').join(', '))}
  else if(t.id==='vmic'){if(vrec)vrec.stop();else vStart()}
@@ -853,10 +890,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
   <input type="tel" id="wan" placeholder="Autre numéro (facultatif)" value="${esc(r.waR&&r.waR.autre&&r.waR.autre!=='?'?r.waR.autre:'')}" style="margin-top:8px">
   <button class="btn or" type="submit">Enregistrer</button>${r.waR?'<button type="button" class="btn alt" data-waclr="'+r.id+'">Pas reçu finalement</button>':''}<button type="button" class="btn alt" data-x>Annuler</button></form>`)}
  else if(d.waclr){const r=R(d.waclr);delete r.waR;put(r);close();render()}
- else if(d.gerok||d.gerlater||d.gcand){forceStep=false;close();if(d.gerok){atab='dem';afil='todo';go('admin')}if(d.gcand){atab='cand';cfil='new';go('admin')}setTimeout(stepCheck,400)}
+ else if(d.gerok||d.gerlater||d.gcand){forceStep=false;close();if(d.gerok){atab=d.gavis?'avis':'dem';afil='todo';go('admin')}if(d.gcand){atab='cand';cfil='new';go('admin')}setTimeout(stepCheck,400)}
  else if(d.artok){const r=R(d.artok),as=ld('ad_artseen',{});as[r.id]=r.k+':'+(r.rev||0);sv('ad_artseen',as);forceStep=false;close();go('art');setTimeout(stepCheck,300)}
  else if(d.stepok){const r=R(d.stepok);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();tab='open';go('reqs');setTimeout(stepCheck,300)}
- else if(d.stepnote){const r=R(d.sid);r.note=+d.stepnote;put(r);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();go('hist');toast('Merci pour votre note');setTimeout(stepCheck,300)}
+ else if(d.stepnote){const r=R(d.sid);r.note=+d.stepnote;put(r);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();go('hist');setTimeout(()=>modal(avisForm(r)),250)}
  else if(t.hasAttribute('data-gerant')){askCode()}
  else if(t.hasAttribute('data-pushon')){pushOn()}
  else if(t.hasAttribute('data-ptest')){const a=team.find(x=>x.id===t.dataset.ptest);t.disabled=true;pushTo(a.id,'Test AlloDépann','Les notifications fonctionnent ✓','test').then(n=>toast(n?'Notification envoyée à '+a.n:a.n+' n\'a pas activé les notifications')).catch(()=>toast('Échec : vérifiez la clé du compte de service')).finally(()=>t.disabled=false)}
@@ -885,11 +922,11 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.confirm){const r=R(d.confirm);if(!r)return close();modal(`<h2>Êtes-vous sûr d'annuler&nbsp;?</h2><p>Votre demande « ${esc(svc(r.s).n)} » sera annulée définitivement.</p><button class="btn" style="background:var(--red)" data-confirm2="${r.id}">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder ma demande</button>`)}
  else if(d.confirm2){reqs=reqs.filter(x=>x.id!==d.confirm2);del(d.confirm2);close();render();toast('Demande annulée')}
  else if(d.x!==undefined){close()}
- else if(d.n&&t.closest('[data-rate]')){const r=R(t.closest('[data-rate]').dataset.rate);if(!r)return toast('Cette demande n\'est plus modifiable');r.note=+d.n;put(r);render();toast('Merci pour votre note')}
+ else if(d.n&&t.closest('[data-rate]')){const r=R(t.closest('[data-rate]').dataset.rate);if(!r)return toast('Cette demande n\'est plus modifiable');r.note=+d.n;put(r);render();modal(avisForm(r))}
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='45';
+const APP_V='46';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
@@ -906,7 +943,7 @@ function attach(d){
  db.collection('reqs').onSnapshot(s=>{reqs=s.docs.map(x=>clean(x.data())).sort((a,b)=>a.t-b.t);if(!s.metadata.fromCache){clearTimeout(tm);dbState='live'}backfill();refresh()},fail);
  db.collection('team').onSnapshot(s=>{team=s.docs.map(x=>clean(x.data())).sort((a,b)=>String(a.n).localeCompare(String(b.n)));refresh()},fail);
  db.collection('push').onSnapshot(s=>{pushes={};s.docs.forEach(x=>pushes[x.id]=x.data());refresh();if(artLock&&meArt&&pushSt()==='on')pushReg()},()=>{});
- db.doc('cfg/main').onSnapshot(s=>{if(s.exists){const c=clean(s.data());cfg={...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}}admReg();refresh()},fail);subHist()}
+ subAvis();db.doc('cfg/main').onSnapshot(s=>{if(s.exists){const c=clean(s.data());cfg={...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}}admReg();refresh()},fail);subHist()}
 function admReg(){if(!db||!me.owner||!me.id||(cfg.adm||[]).includes(me.id))return;cfg.adm=[...(cfg.adm||[]),me.id].slice(-6);db.doc('cfg/main').set({adm:cfg.adm},{merge:true}).catch(()=>{})}
 const loadJs=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
 function askCode(){modal(`<form id="gc"><h2>Accès réservé</h2><p class="meta">Gérant ou artisan : entrez votre code d'accès.</p><label class="l" for="gcv">Code</label><input type="password" id="gcv" inputmode="numeric" autocomplete="off" required><button class="btn or" type="submit">Entrer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`);setTimeout(()=>{const i=document.getElementById('gcv');if(i)i.focus()},50)}
