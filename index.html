@@ -194,7 +194,7 @@ const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.class
 const modal=h=>{document.getElementById('sheet').innerHTML=h;document.getElementById('modal').classList.add('on')};
 const close=()=>{document.getElementById('modal').classList.remove('on');if(typeof forceStep!=='undefined')forceStep=false;if(pending){pending=false;render()}setTimeout(()=>{if(typeof stepCheck==='function')stepCheck()},400)};
 let forceUpd=false,forceStep=false,seen=Object.fromEntries(Object.entries(ld('ad_seen',{})).map(([k,v])=>[k,String(v).includes(':')?v:String(v).replace('?','')+':0'+(String(v).endsWith('?')?'?':'')]));document.getElementById('modal').onclick=e=>{if(e.target.id==='modal'&&!forceUpd&&!forceStep)close()};
-const badge=()=>{[['nb',reqs.filter(r=>open(r)&&mineF(r)).length],['na',canAdmin()?reqs.filter(r=>RL(r)&&todo(r)).length:0],['nr',reqs.filter(r=>r.art&&r.art.id===meArt&&((r.k==='constat'&&!r.rap)||r.k==='travaux'||(r.k==='devis'&&DIRECT.includes(r.s)))).length]].forEach(([id,n])=>{const b=document.getElementById(id);b.hidden=!n;b.textContent=n})};
+const badge=()=>{[['nb',reqs.filter(r=>open(r)&&mineF(r)).length],['na',canAdmin()?reqs.filter(r=>RL(r)&&todo(r)).length+cands.filter(c=>c.st==='new').length:0],['nr',reqs.filter(r=>r.art&&r.art.id===meArt&&((r.k==='constat'&&!r.rap)||r.k==='travaux'||(r.k==='devis'&&DIRECT.includes(r.s)))).length]].forEach(([id,n])=>{const b=document.getElementById(id);b.hidden=!n;b.textContent=n})};
 let db=null,me={id:null,owner:false},mine=ld('ad_mine',[]),dbState='local',pending=false;
 const clean=o=>JSON.parse(JSON.stringify(o));
 const persistLocal=()=>{sv('ad_reqs4',reqs);sv('ad_team',team);sv('ad_cfg',cfg)};
@@ -203,9 +203,13 @@ let hist=ld('ad_hist',[]),histSub=false,histErr=false,hper='all';const histTry=n
 const evAdd=r=>{const e=r.ev||(r.ev=r.k==='acc'?[]:[{k:'acc',t:r.t||Date.now()},{k:r.k,t:0}]);if(!e.length)e.push({k:'acc',t:r.t||Date.now()});if(e[e.length-1].k!==r.k)e.push({k:r.k,t:Date.now()})};
 async function archive(r,x={}){const a=clean({...r,photo:'',hasPhoto:!!r.photo,archT:Date.now(),...x}),i=hist.findIndex(h=>h.id===a.id);if(i>=0)hist[i]=a;else hist.push(a);if(!db)return sv('ad_hist',hist);try{await db.doc('hist/'+a.id).set(a)}catch(e){dbErr(e)}}
 const backfill=()=>{if(!db||!histSub||dbState!=='live')return;reqs.filter(r=>(r.k==='fini'||r.k==='annule')&&!histTry.has(r.id)).forEach(r=>{histTry.add(r.id);const h=hist.find(x=>x.id===r.id);if(!h||h.k!==r.k||h.note!==r.note)archive(r)})};
-function subHist(){if(histSub||!db||!canAdmin())return;histSub=true;
+function subHist(){subCand();if(histSub||!db||!canAdmin())return;histSub=true;
  db.collection('hist').onSnapshot(s=>{histErr=false;hist=s.docs.map(x=>clean(x.data()));backfill();refresh()},()=>{histErr=true;refresh()})}
 async function put(r){evAdd(r);if(r.k==='fini'||r.k==='annule')archive(r);badge();if(!db)return persistLocal();try{await db.doc('reqs/'+r.id).set(clean(r))}catch(e){dbErr(e)}}
+let cands=ld('ad_cand',[]),candSub=false,cfil='new';
+async function putCand(c){const i=cands.findIndex(x=>x.id===c.id);if(i>=0)cands[i]=c;else cands.push(c);if(!db)return sv('ad_cand',cands);try{await db.doc('cand/'+c.id).set(clean(c))}catch(e){dbErr(e)}}
+async function delCand(id){cands=cands.filter(x=>x.id!==id);if(!db)return sv('ad_cand',cands);try{await db.doc('cand/'+id).delete()}catch(e){dbErr(e)}}
+function subCand(){if(candSub||!db||!canAdmin())return;candSub=true;db.collection('cand').onSnapshot(s=>{cands=s.docs.map(x=>clean(x.data())).sort((a,b)=>b.t-a.t);refresh()},()=>{candSub=false})}
 async function del(id){badge();if(!db)return persistLocal();try{await db.doc('reqs/'+id).delete()}catch(e){dbErr(e)}}
 async function putTeam(a){if(!db)return persistLocal();try{await db.doc('team/'+a.id).set(clean(a))}catch(e){dbErr(e)}}
 async function delTeam(a){if(!db)return persistLocal();try{await db.doc('team/'+a.id).delete()}catch(e){dbErr(e)}}
@@ -284,9 +288,11 @@ const gEv=r=>r.k==='acc'?'acc':r.k==='constat'&&r.rap?'rap':r.k==='refus'?'refus
 function gerCheck(){
  if(!canAdmin()||!me.owner&&db||forceUpd||forceStep||(db&&dbState!=='live')||document.getElementById('modal').classList.contains('on'))return false;
  let gs=ld('ad_gseen',null);const K=r=>r.id+':'+gEv(r);
- if(!gs){gs={};reqs.forEach(r=>{if(gEv(r))gs[K(r)]=1});sv('ad_gseen',gs);return false}
+ if(!gs){gs={};reqs.forEach(r=>{if(gEv(r))gs[K(r)]=1});cands.forEach(c=>gs['cand:'+c.id]=1);sv('ad_gseen',gs);return false}
+ const c=cands.find(x=>x.st==='new'&&!gs['cand:'+x.id]);
+ if(c){gs['cand:'+c.id]=1;sv('ad_gseen',gs);forceStep=true;ding();modal(`<h2>${c.test?'[Essai] ':''}Nouvelle candidature d'artisan</h2><p><b>${esc(c.n)}</b> · ${telA(c.ph)}<br>${c.ss.map(x=>esc(svc(x)?svc(x).n:x)).join(', ')}<br>${esc(c.q)} · ${esc(c.exp||'')}</p><button class="btn or" data-gcand="1">Voir la candidature</button><button class="btn alt" data-gerlater="1">Plus tard</button>`);return true}
  const r=reqs.find(x=>gEv(x)&&!gs[K(x)]);if(!r)return false;
- gs[K(r)]=1;const keep=new Set(reqs.map(x=>K(x)));Object.keys(gs).forEach(k=>{if(!keep.has(k))delete gs[k]});sv('ad_gseen',gs);
+ gs[K(r)]=1;const keep=new Set([...reqs.map(x=>K(x)),...cands.map(x=>'cand:'+x.id)]);Object.keys(gs).forEach(k=>{if(!keep.has(k))delete gs[k]});sv('ad_gseen',gs);
  const s=svc(r.s),e=gEv(r),n=reqs.filter(todo).length,T={acc:'Nouvelle demande',rap:'Constat reçu : devis à établir',refus:'Devis refusé par le client',ok:'Devis validé par le client',cx:'Demande annulée par le client'}[e];
  forceStep=true;ding();
  modal(`<h2>${r.test?'[Essai] ':''}${T}</h2><p><b>${esc(s?s.n:r.s)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''} · ${esc(r.when)}${r.art?'<br>Artisan : '+esc(r.art.n):''}${e==='ok'&&r.fin?'<br>Montant : <b>'+fmt(r.fin.total)+'</b>':''}</p>${n>1?`<p class="meta">${n} demandes à traiter au total.</p>`:''}
@@ -329,8 +335,28 @@ function home(){
  <input class="search" id="q" type="search" placeholder="Ex. : fuite, frigo, gaz, carrelage…" value="${esc(filter)}" aria-label="Rechercher un service"></header>
  <div class="wrap">${list.length?FAM.map(([t,ids])=>{const L=list.filter(s=>ids.includes(s.id));return L.length?`<h3 class="fam">${t}</h3><div class="grid">${L.map(s=>`<button class="tile" data-s="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`:''}).join(''):'<p class="empty">Aucun service trouvé. Essayez un autre mot.</p>'}
  <button class="urg" id="urg"><span class="dot"></span><span><b>C'est urgent&nbsp;?</b>Choisissez le service : nous envoyons un artisan au plus vite.</span></button>
- <div class="sos">Danger immédiat (incendie, fuite de gaz, électrocution) : Pompiers <a href="tel:180">180</a> · SAMU <a href="tel:185">185</a> · Police <a href="tel:110">110</a></div>${CT()?`<p class="note" style="text-align:center">Service client AlloDépann : ${telA(CT())}${PAY()?' · '+esc(PAY()):''}</p>`:''}</div>`}
+ <div class="sos">Danger immédiat (incendie, fuite de gaz, électrocution) : Pompiers <a href="tel:180">180</a> · SAMU <a href="tel:185">185</a> · Police <a href="tel:110">110</a></div>
+ <button class="card" data-go="join" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit"><span class="ic" style="flex:none">${icon('macon')}</span><span><b>Vous êtes artisan&nbsp;?</b><br><span class="meta">Rejoignez AlloDépann et recevez des clients près de chez vous.</span></span></button>${CT()?`<p class="note" style="text-align:center">Service client AlloDépann : ${telA(CT())}${PAY()?' · '+esc(PAY()):''}</p>`:''}</div>`}
 
+const EXP=['Moins d\'1 an','1 à 3 ans','3 à 5 ans','5 à 10 ans','Plus de 10 ans'],EQ=['Mes propres outils','Moto','Voiture ou tricycle','Un ou plusieurs aides'],JDISP=['Tous les jours','En semaine','Le week-end','Le soir','Urgences (jour et nuit)'];
+const boxes=(L,name,sel=[])=>`<div class="svcb">${L.map(x=>`<label><input type="checkbox" name="${name}" value="${esc(x)}"${sel.includes(x)?' checked':''}> ${esc(x)}</label>`).join('')}</div>`;
+function joinV(){const my=ld('ad_mycand',null);
+ return `<div class="bar"><button class="back" data-go="home" aria-label="Retour">←</button><div><h3>Devenir artisan AlloDépann</h3><div class="price">Inscription gratuite</div></div></div>
+ ${my?`<div class="wrap" style="padding-bottom:0"><div class="tip">Vous avez envoyé votre candidature le ${new Date(my.t).toLocaleDateString('fr-FR',{day:'numeric',month:'long'})}. Nous vous appelons pour un entretien. Si vous êtes retenu, vous recevrez votre code d'accès artisan par WhatsApp.</div></div>`:''}
+ <form class="wrap" id="jf">
+ <div class="card" style="margin-top:0"><b>Comment ça marche&nbsp;?</b><p class="meta" style="margin:6px 0 0">1. Vous envoyez ce formulaire. 2. Nous vous appelons et vérifions votre travail. 3. Si vous êtes retenu, vous recevez un code pour votre espace artisan. 4. Nous vous envoyons des clients près de chez vous.</p></div>
+ <label class="l" for="jn">Nom et prénoms</label><input type="text" id="jn" required autocomplete="name">
+ <label class="l" for="jp">Téléphone (WhatsApp de préférence)</label><input type="tel" id="jp" required placeholder="07 …" autocomplete="tel">
+ <label class="l">Vos métiers (cochez tout ce que vous savez faire)</label>${svcBoxes([],'js')}
+ <label class="l" for="jq">Où habitez-vous&nbsp;?</label><select id="jq" required><option value="">Choisir le quartier</option>${qOpts()}</select>
+ <label class="l" for="jx">Années d'expérience</label><select id="jx" required><option value="">Choisir</option>${EXP.map(x=>`<option>${x}</option>`).join('')}</select>
+ <label class="l" for="jd">Présentez-vous en quelques mots</label><textarea id="jd" rows="3" placeholder="Ex. : plombier depuis 6 ans, j'ai travaillé sur des chantiers à Bassam et à Abidjan, je fais aussi le carrelage…"></textarea>
+ <label class="l">Vous avez</label>${boxes(EQ,'je')}
+ <label class="l">Vos disponibilités</label>${boxes(JDISP,'jv')}
+ <div class="card"><b>Nos règles</b><p class="meta" style="margin:6px 0 0">• Le client paie AlloDépann (Wave ou Orange Money), jamais l'artisan directement.<br>• AlloDépann retient une commission de 10 à 15 % sur la main-d'œuvre et de 5 % sur le matériel. Le reste vous est reversé.<br>• Vous ne proposez pas vos services en direct aux clients envoyés par AlloDépann.<br>• Ponctualité, travail propre et respect du client.</p>
+ <label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="jok" required style="width:20px;height:20px;flex:none;margin-top:2px"> <span>J'accepte ces règles.</span></label></div>
+ <button class="btn or" type="submit">Envoyer ma candidature</button>
+ <p class="note">Vos informations ne servent qu'à AlloDépann pour vous recontacter.</p></form>`}
 function service(){
  const s=svc(cur),D=DIRECT.includes(s.id);
  return `<div class="bar"><button class="back" data-go="home" aria-label="Retour">←</button><div><h3>${s.n}</h3><div class="price">${s.p}</div></div></div>
@@ -411,9 +437,10 @@ function histC(){const L=myHist(),dd=t=>t?new Date(t).toLocaleDateString('fr-FR'
 function admin(){
  const com=reqs.filter(r=>RL(r)&&['travaux','fini'].includes(r.k)&&r.fin).reduce((x,r)=>x+r.fin.com,0);
  const head=`<div class="wrap" style="padding-bottom:0"><h2 style="margin:6px 0 4px">Gestion</h2><p class="meta" style="margin:0 0 12px">Envoyer les artisans, établir les devis, suivre les demandes.</p>
- <div class="tabs" style="flex-wrap:wrap"><button class="chip${atab==='dem'?' on':''}" data-atab="dem">Demandes (${reqs.length})</button><button class="chip${atab==='team'?' on':''}" data-atab="team">Mes artisans (${team.length})</button><button class="chip${atab==='hist'?' on':''}" data-atab="hist">Historique</button><button class="chip${atab==='cfg'?' on':''}" data-atab="cfg">Réglages</button></div></div>`;
+ <div class="tabs" style="flex-wrap:wrap"><button class="chip${atab==='dem'?' on':''}" data-atab="dem">Demandes (${reqs.length})</button><button class="chip${atab==='team'?' on':''}" data-atab="team">Mes artisans (${team.length})</button><button class="chip${atab==='cand'?' on':''}" data-atab="cand">Candidatures${cands.filter(c=>c.st==='new').length?' ('+cands.filter(c=>c.st==='new').length+')':''}</button><button class="chip${atab==='hist'?' on':''}" data-atab="hist">Historique</button><button class="chip${atab==='cfg'?' on':''}" data-atab="cfg">Réglages</button></div></div>`;
  if(atab==='cfg')return head+cfgView();
  if(atab==='hist')return head+histView();
+ if(atab==='cand')return head+candView();
  if(atab==='team')return head+`<form class="wrap" id="tf" style="padding-top:4px">
  <div class="card" style="margin-top:0"><h3>Ajouter un artisan</h3>
  <label class="l" for="tn">Nom</label><input type="text" id="tn" required>
@@ -538,7 +565,7 @@ function moulinette(r){const p=r.rap,m=r.mf&&r.k==='devis'?r.mf:null,mats=m?m.ma
 function buildDv(c){return[...c.mats.map(l=>({l:l.l+(l.q>1?' × '+l.q:''),a:l.q*l.p})),...(c.mo?[{l:MOL,a:c.mo}]:[])]}
 
 const waNum=p=>{let d=String(p).replace(/\D/g,'');if(d.length===10&&d[0]==='0')d='225'+d;return d};
-const waLink=a=>'https://wa.me/'+waNum(a.ph)+'?text='+encodeURIComponent('Bonjour '+a.n+', voici votre accès artisan AlloDépann. Ouvrez '+location.origin+'/#artisan puis entrez le code '+a.code+'. Vous y verrez vos missions, vous renseignerez vos constats et vous saurez quand commencer les travaux.');
+const waLink=a=>'https://wa.me/'+waNum(a.ph)+'?text='+encodeURIComponent('Bonjour '+a.n+', voici votre accès artisan AlloDépann. Ouvrez '+location.origin+location.pathname+'#artisan puis entrez le code '+a.code+'. Vous y verrez vos missions, vous renseignerez vos constats et vous saurez quand commencer les travaux.');
 const missionTxt=r=>{const s=svc(r.s);return `Bonjour ${r.art.n}, nouvelle mission AlloDépann :
 • Service : ${s.n}${r.pb?' – '+r.pb:''}${r.desc?'\n• Détail : '+r.desc:''}
 • Client : ${r.cn} – ${r.ct}
@@ -553,6 +580,16 @@ const svcBoxes=(sel,idp)=>`<div class="svcb">${FAM.map(([t,ids])=>`<div class="m
 const readBoxes=(form,idp)=>[...form.querySelectorAll('input[name="'+idp+'"]:checked')].map(x=>x.value);
 const newCode=()=>{let c;do{c=String(1000+Math.floor(Math.random()*9000))}while(c===String(CONF.adminCode)||team.some(a=>a.code===c));return c};
 function fixCodes(){team.filter(a=>!a.code).forEach(a=>{a.code=newCode();putTeam(a)})}
+function candView(){const F={new:'Nouvelles',ok:'Acceptées',ko:'Non retenues'},L=cands.filter(c=>c.st===cfil).sort((a,b)=>b.t-a.t),lien=location.origin+location.pathname;
+ return `<div class="wrap" style="padding-top:4px"><div class="chips" style="margin-top:0">${Object.entries(F).map(([k,l])=>`<button class="chip${cfil===k?' on':''}" data-cfil="${k}">${l} · ${cands.filter(c=>c.st===k).length}</button>`).join('')}</div>
+ <p class="meta" style="margin:8px 0 0">Les artisans s'inscrivent depuis l'accueil (« Vous êtes artisan ? »). Lien direct à partager : <b>${esc(lien)}#rejoindre</b></p>
+ ${L.length?L.map(c=>`<div class="card"${c.test?' style="border-style:dashed;border-color:var(--or)"':''}><div class="row"><b>${esc(c.n)}${c.test?' <span class="badge w">ESSAI</span>':''}</b><span class="meta" style="font-size:13px">${new Date(c.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div>
+  <div style="line-height:1.7;margin-top:6px;font-size:14px"><div>📞 ${telA(c.ph)}</div><div>📍 ${esc(c.q)}${sect(c.q)?' · '+esc(sect(c.q)):''}</div><div>🛠 ${c.ss.map(x=>esc(svc(x)?svc(x).n:x)).join(', ')}</div><div>⏳ ${esc(c.exp||'—')}</div>${(c.eq||[]).length?`<div>🧰 ${c.eq.map(esc).join(', ')}</div>`:''}${(c.dispo||[]).length?`<div>🕒 ${c.dispo.map(esc).join(', ')}</div>`:''}</div>
+  ${c.desc?`<p style="margin:8px 0 0;font-size:14px">« ${esc(c.desc)} »</p>`:''}
+  ${c.st==='new'?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${waNum(c.ph)}?text=${encodeURIComponent('Bonjour '+prenom(c.n)+', ici AlloDépann. Nous avons bien reçu votre candidature. Quand pouvez-vous nous montrer des photos de vos travaux ou passer pour un entretien ?')}">Écrire sur WhatsApp</a><button class="btn or" data-cok="${c.id}">Accepter et ajouter à mon équipe</button><button class="btn alt" data-cko="${c.id}">Ne pas retenir</button>`
+  :c.st==='ok'?`<p class="meta">Acceptée${c.aid&&team.find(a=>a.id===c.aid)?' · dans Mes artisans, code '+esc(team.find(a=>a.id===c.aid).code):''}</p>${c.aid&&team.find(a=>a.id===c.aid)?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waLink(team.find(a=>a.id===c.aid))}">Envoyer son code par WhatsApp</a>`:''}<button class="btn alt" style="color:var(--red)" data-cdel="${c.id}">Retirer de la liste</button>`
+  :`<p class="meta">Non retenue${c.why?' · '+esc(c.why):''}</p><button class="btn alt" data-cre="${c.id}">Revoir cette candidature</button><button class="btn alt" style="color:var(--red)" data-cdel="${c.id}">Retirer de la liste</button>`}</div>`).join('')
+ :`<p class="empty">${cfil==='new'?'Aucune nouvelle candidature.':'Rien ici pour le moment.'}</p>`}</div>`}
 function cfgView(){
  return `<form class="wrap" id="cf" style="padding-top:4px"><div class="card" style="margin-top:0"><h3>Commission sur la main-d'œuvre</h3><p class="meta">Pourcentage retenu sur la main-d'œuvre de l'artisan, par service. Modifiable devis par devis.</p>
  ${S.map(s=>`<div class="row" style="margin-top:8px"><label for="c_${s.id}">${s.n}</label><span style="display:flex;align-items:center;gap:6px"><input type="number" id="c_${s.id}" min="0" max="50" value="${cfg.mo[s.id]}" style="width:84px"> %</span></div>`).join('')}</div>
@@ -643,7 +680,7 @@ function assignForm(r){
 
 function render(){
  if(view==='admin'&&!canAdmin())view='home';const canArt=canAdmin()||(artLock&&!!meArt);if(view==='art'&&!canArt)view='home';pending=false;document.querySelector('[data-v=admin]').hidden=!canAdmin();document.querySelector('[data-v=art]').hidden=!canArt;
- app.innerHTML=(testOn()?'<div style="background:var(--or);color:#fff;text-align:center;font-size:13px;font-weight:600;padding:6px">MODE ESSAI · vos demandes sont des essais</div>':'')+(view==='home'?home():view==='service'?service():view==='reqs'?reqList():view==='hist'?histC():view==='art'?artV():admin());
+ app.innerHTML=(testOn()?'<div style="background:var(--or);color:#fff;text-align:center;font-size:13px;font-weight:600;padding:6px">MODE ESSAI · vos demandes sont des essais</div>':'')+(view==='home'?home():view==='service'?service():view==='join'?joinV():view==='reqs'?reqList():view==='hist'?histC():view==='art'?artV():admin());
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===(view==='service'?'home':view)));
  const q=document.getElementById('q');if(q){q.oninput=()=>{filter=q.value;const p=q.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)}}
  const f=document.getElementById('f');if(f){
@@ -663,6 +700,10 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
   const r={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),s:cur,pb:draft.pb,desc:draft.desc,q:draft.q,adr:draft.adr,when:when(draft),photo:draft.photo||'',cn,ct,k:'acc',t:Date.now()};
   r.uid=me.id||null;if(testOn())r.test=true;reqs.push(r);mine.push(r.id);sv('ad_mine',mine);seen[r.id]='acc';sv('ad_seen',seen);put(r);draft={};
   modal(`<h2>Demande acceptée</h2><p>Merci ${esc(cn)}. Notre équipe choisit l'artisan qui convient et vous appelle au <b>${esc(ct)}</b>.</p><p class="meta">${DIRECT.includes(r.s)?'Vous recevrez ensuite une offre de prix à valider.':'L\'artisan constate la panne, puis vous recevez le devis à valider. Les travaux ne commencent qu\'après votre accord.'}</p>${waAllo(r)?'<p class="meta" style="margin-bottom:0"><b>Pour être traité plus vite</b>, prévenez-nous aussi sur WhatsApp : le message est déjà prêt, il suffit de l\'envoyer.</p>'+waBtn(r):''}<button class="btn${waAllo(r)?' alt':''}" data-close-go="reqs">Suivre ma demande</button>`)}
+ else if(t.id==='jf'){const ss=readBoxes(t,'js');if(!ss.length)return toast('Cochez au moins un métier');if(!v('#jq'))return toast('Choisissez votre quartier');
+  const c={id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:v('#jn'),ph:v('#jp'),ss,q:v('#jq'),exp:v('#jx'),desc:v('#jd'),eq:readBoxes(t,'je'),dispo:readBoxes(t,'jv'),t:Date.now(),st:'new',uid:me.id||null};if(testOn())c.test=true;
+  putCand(c);sv('ad_mycand',{id:c.id,t:c.t});go('home');
+  modal(`<h2>Candidature envoyée</h2><p>Merci ${esc(prenom(c.n))}. Nous étudions votre profil et nous vous appelons au <b>${esc(c.ph)}</b>.</p><p class="meta">Si vous êtes retenu, vous recevrez par WhatsApp votre code pour l'espace artisan.</p>${CONF.whatsapp?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${waNum(CONF.whatsapp)}?text=${encodeURIComponent('Bonjour AlloDépann, je viens d\'envoyer ma candidature d\'artisan : '+c.n+' – '+ss.map(x=>svc(x).n).join(', ')+' – '+c.q+' – '+c.ph)}">Prévenir AlloDépann sur WhatsApp</a>`:''}<button class="btn alt" data-x>Fermer</button>`)}
  else if(t.id==='tf'){const ss=readBoxes(t,'ts');if(!ss.length)return toast('Cochez au moins un service');const a={id:'a'+Date.now().toString(36),n:v('#tn'),ph:v('#tp'),s:ss[0],ss,q:v('#tq'),code:newCode()};team.push(a);putTeam(a);render();toast('Artisan ajouté')}
  else if(t.id==='af'){const r=R(t.dataset.id),D=DIRECT.includes(r.s),n=v('#an'),ph=v('#at');let a=team.find(x=>x.n.toLowerCase()===n.toLowerCase()&&x.ph.replace(/\D/g,'')===ph.replace(/\D/g,''));
   if(!a){a={id:'a'+Date.now().toString(36),n,ph,s:r.s,ss:[r.s],q:r.q,code:newCode()};team.push(a);putTeam(a)}
@@ -676,6 +717,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
   r.rap={panne:v('#rp'),mat:readMat(),mn,mx,dur:v('#rd'),t:Date.now()};put(r);close();render();toast('Constat envoyé au gérant')}
  else if(t.id==='mf'){const c=calcM();if(!c.mo&&!c.mat)return toast('Indiquez au moins la main-d\'œuvre');const r=c.r;
   const upd=r.k==='devis';r.dv=buildDv(c);r.fin={mat:c.mat,mo:c.mo,dep:c.dep,com:c.com,art:c.art,total:c.total};r.mf={mats:c.mats,mo:c.mo,dep:c.dep,cmo:c.cmo,cmat:c.cmat};r.k='devis';r.rev=(r.rev||0)+1;put(r);close();render();toast(upd?'Devis modifié : le client est prévenu':'Devis envoyé au client')}
+ else if(t.id==='ckf'){const c=cands.find(x=>x.id===t.dataset.id);c.st='ko';c.why=v('#ckw');putCand(c);close();render();toast('Candidature non retenue')}
  else if(t.id==='wr'){const r=R(t.dataset.id),o=(t.querySelector('input[name=wo]:checked')||{}).value;r.waR={t:Date.now(),autre:o==='autre'?(v('#wan')||'?'):''};put(r);close();render();toast('WhatsApp noté')}
  else if(t.id==='gx'){const r=R(t.dataset.id),m=v('#gxm');if(!m)return toast('Choisissez un motif');gxPend={id:r.id,m,txt:v('#gxt')};
   modal(`<h2>Êtes-vous sûr d'annuler&nbsp;?</h2><p>La demande « ${esc(svc(r.s).n)} » de ${esc(r.cn)} sera annulée.<br>Motif : <b>${esc(m)}</b></p><p class="meta">Le client${r.art?' et l\'artisan':''} seront prévenus. Cette action ne peut pas être annulée.</p><button class="btn" style="background:var(--red)" data-gxok="1">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder la demande</button>`)}
@@ -724,13 +766,22 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.tallok){const L=reqs.filter(RL);L.forEach(r=>{r.test=true;put(r)});const ids=new Set(L.map(r=>r.id));hist.filter(h=>!h.test&&!ids.has(h.id)).forEach(h=>{h.test=true;if(db)db.doc('hist/'+h.id).set(h).catch(()=>{});});if(!db)sv('ad_hist',hist);close();render();toast(L.length+' demandes classées en essais')}
  else if(d.tdelall){const n=reqs.filter(r=>r.test).length;modal(`<h2>Supprimer tous les essais&nbsp;?</h2><p>${n} demande${n>1?'s':''} d'essai ser${n>1?'ont':'a'} supprimée${n>1?'s':''} pour tout le monde, historique compris.</p><p class="meta">Les vraies demandes ne sont pas touchées. Cette action est définitive.</p><button class="btn" style="background:var(--red)" data-tdelok="1">Oui, supprimer les essais</button><button class="btn alt" data-x>Non</button>`)}
  else if(d.tdelok){const T=reqs.filter(r=>r.test),ids=new Set([...T.map(r=>r.id),...hist.filter(h=>h.test).map(h=>h.id)]);reqs=reqs.filter(r=>!r.test);hist=hist.filter(h=>!ids.has(h.id));T.forEach(r=>del(r.id));if(db)ids.forEach(id=>db.doc('hist/'+id).delete().catch(()=>{}));else sv('ad_hist',hist);close();render();toast('Essais supprimés')}
+ else if(d.cfil){cfil=d.cfil;render()}
+ else if(d.cok){const c=cands.find(x=>x.id===d.cok);if(!c)return;let a=team.find(x=>x.ph.replace(/\D/g,'').slice(-10)===c.ph.replace(/\D/g,'').slice(-10));
+  if(!a){a={id:'a'+Date.now().toString(36),n:c.n,ph:c.ph,s:c.ss[0],ss:c.ss,q:c.q,code:newCode()};team.push(a);putTeam(a)}
+  c.st='ok';c.aid=a.id;c.okT=Date.now();putCand(c);render();
+  modal(`<h2>${esc(a.n)} rejoint l'équipe</h2><p>Il est ajouté dans <b>Mes artisans</b> avec le code <b style="letter-spacing:.1em">${esc(a.code)}</b>.</p><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waLink(a)}">Envoyer son code par WhatsApp</a><button class="btn alt" data-x>Plus tard</button>`)}
+ else if(d.cko){const c=cands.find(x=>x.id===d.cko);modal(`<form id="ckf" data-id="${c.id}"><h2>Ne pas retenir ${esc(prenom(c.n))}&nbsp;?</h2><label class="l" for="ckw">Raison (pour vous, facultatif)</label><input type="text" id="ckw" placeholder="Ex. : pas assez d'expérience, injoignable…"><button class="btn" type="submit">Confirmer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`)}
+ else if(d.cre){const c=cands.find(x=>x.id===d.cre);c.st='new';delete c.why;putCand(c);cfil='new';render()}
+ else if(d.cdel){const c=cands.find(x=>x.id===d.cdel);modal(`<h2>Retirer cette candidature&nbsp;?</h2><p>La candidature de ${esc(c.n)} sera supprimée. ${c.st==='ok'?'Il reste dans Mes artisans.':''}</p><button class="btn" style="background:var(--red)" data-cdelok="${c.id}">Oui, retirer</button><button class="btn alt" data-x>Non</button>`)}
+ else if(d.cdelok){delCand(d.cdelok);close();render();toast('Candidature retirée')}
  else if(d.warec){const r=R(d.warec);modal(`<form id="wr" data-id="${r.id}"><h2>WhatsApp du client</h2><p class="meta">${esc(r.cn)} · ${telA(r.ct)}</p><label class="l">Le message vient de :</label>
   <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="radio" name="wo" value="meme" ${!r.waR||!r.waR.autre?'checked':''}> Ce même numéro</label>
   <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="radio" name="wo" value="autre" ${r.waR&&r.waR.autre?'checked':''}> Un autre numéro</label>
   <input type="tel" id="wan" placeholder="Autre numéro (facultatif)" value="${esc(r.waR&&r.waR.autre&&r.waR.autre!=='?'?r.waR.autre:'')}" style="margin-top:8px">
   <button class="btn or" type="submit">Enregistrer</button>${r.waR?'<button type="button" class="btn alt" data-waclr="'+r.id+'">Pas reçu finalement</button>':''}<button type="button" class="btn alt" data-x>Annuler</button></form>`)}
  else if(d.waclr){const r=R(d.waclr);delete r.waR;put(r);close();render()}
- else if(d.gerok||d.gerlater){forceStep=false;close();if(d.gerok){atab='dem';afil='todo';go('admin')}setTimeout(stepCheck,400)}
+ else if(d.gerok||d.gerlater||d.gcand){forceStep=false;close();if(d.gerok){atab='dem';afil='todo';go('admin')}if(d.gcand){atab='cand';cfil='new';go('admin')}setTimeout(stepCheck,400)}
  else if(d.artok){const r=R(d.artok),as=ld('ad_artseen',{});as[r.id]=r.k+':'+(r.rev||0);sv('ad_artseen',as);forceStep=false;close();go('art');setTimeout(stepCheck,300)}
  else if(d.stepok){const r=R(d.stepok);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();tab='open';go('reqs');setTimeout(stepCheck,300)}
  else if(d.stepnote){const r=R(d.sid);r.note=+d.stepnote;put(r);seen[r.id]=stK(r);sv('ad_seen',seen);forceStep=false;close();go('hist');toast('Merci pour votre note');setTimeout(stepCheck,300)}
@@ -766,7 +817,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='41';
+const APP_V='42';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
@@ -792,7 +843,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='gc')return;const v=e.ta
  const a=team.find(x=>x.code&&x.code===v);
  if(a){artLock=true;meArt=a.id;sv('ad_artlock','1');sv('ad_meart',a.id);close();badge();go('art');toast('Bienvenue '+a.n);return}
  toast(team.length||!db?'Code incorrect':'Connexion en cours, réessayez dans un instant')});
-const hashGo=()=>{const k=location.hash;if(k==='#essai'||k==='#reel'){history.replaceState(null,'',location.pathname);sv('ad_testmode',k==='#essai'?'1':'');render();return toast(k==='#essai'?'Mode essai activé sur ce téléphone':'Mode essai désactivé')}if(k!=='#gestion'&&k!=='#artisan')return;history.replaceState(null,'',location.pathname);if(k==='#gestion'&&canAdmin())return go('admin');if(k==='#artisan'&&artLock&&meArt)return go('art');askCode()};
+const hashGo=()=>{const k=location.hash;if(k==='#rejoindre'){history.replaceState(null,'',location.pathname);return go('join')}if(k==='#essai'||k==='#reel'){history.replaceState(null,'',location.pathname);sv('ad_testmode',k==='#essai'?'1':'');render();return toast(k==='#essai'?'Mode essai activé sur ce téléphone':'Mode essai désactivé')}if(k!=='#gestion'&&k!=='#artisan')return;history.replaceState(null,'',location.pathname);if(k==='#gestion'&&canAdmin())return go('admin');if(k==='#artisan'&&artLock&&meArt)return go('art');askCode()};
 window.addEventListener('hashchange',hashGo);
 (async()=>{
  if(typeof claude!=='undefined'&&claude&&claude.use){
