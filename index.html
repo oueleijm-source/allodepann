@@ -347,31 +347,54 @@ function home(){
 const EXP=['Moins d\'1 an','1 à 3 ans','3 à 5 ans','5 à 10 ans','Plus de 10 ans'],EQ=['Mes propres outils','Moto','Voiture ou tricycle','Un ou plusieurs aides'],JDISP=['Tous les jours','En semaine','Le week-end','Le soir','Urgences (jour et nuit)'];
 const boxes=(L,name,sel=[])=>`<div class="svcb">${L.map(x=>`<label><input type="checkbox" name="${name}" value="${esc(x)}"${sel.includes(x)?' checked':''}> ${esc(x)}</label>`).join('')}</div>`;
 const MIC='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-const SAY={all:"Bienvenue chez AlloDépann. Pour vous inscrire, c'est simple. Un : tapez votre numéro de téléphone. Deux : touchez les images de vos métiers. Trois : appuyez sur le gros bouton rouge, et dites votre nom, votre quartier, votre métier, et depuis combien d'années vous travaillez. Appuyez encore sur le bouton pour arrêter. Quatre : appuyez sur le bouton vert, Envoyer.",
- s1:"Tapez votre numéro de téléphone. Si possible, votre numéro WhatsApp.",s2:"Touchez les images de vos métiers. Vous pouvez en choisir plusieurs.",
- s3:"Appuyez sur le bouton rouge, puis parlez. Dites votre nom, votre quartier, votre métier, et depuis combien d'années vous travaillez. Appuyez encore pour arrêter.",s4:"Appuyez sur le bouton vert pour envoyer. Nous vous appellerons."};
-function say(k){try{const s=speechSynthesis;s.cancel();const u=new SpeechSynthesisUtterance(SAY[k]||k);u.lang='fr-FR';u.rate=.95;const v=s.getVoices().find(x=>/^fr/i.test(x.lang));if(v)u.voice=v;s.speak(u)}catch(e){toast('Lecture vocale indisponible sur ce téléphone')}}
-let vrec=null,vchunks=[],vaudio='',vsec=0,vtimer=null,vss=[];
-function joinVoice(){const ph0=(document.getElementById('vph')||{}).value||'';setTimeout(()=>{const x=document.getElementById('vph');if(x&&ph0&&!x.value)x.value=ph0},0);const tiles=FAM.flatMap(([,ids])=>ids);
- return `<div class="bar"><button class="back" data-go="join" aria-label="Retour">←</button><div><h3>Inscription en parlant</h3><div class="price">Gratuit · 2 minutes</div></div></div>
- <div class="wrap"><button class="btn alt" data-say="all" style="display:flex;gap:8px;align-items:center;justify-content:center">🔊 Écouter les explications</button>
- <div class="step"><span class="n">1</span><b>Votre numéro</b><span style="flex:1"></span><button class="say" data-say="s1" aria-label="Écouter">🔊</button></div>
- <input type="tel" id="vph" inputmode="tel" placeholder="07 00 00 00 00" style="font-size:22px;letter-spacing:.06em;text-align:center">
- <div class="step"><span class="n">2</span><b>Vos métiers</b><span style="flex:1"></span><button class="say" data-say="s2" aria-label="Écouter">🔊</button></div>
- <div class="grid">${tiles.map(id=>`<button type="button" class="tile${vss.includes(id)?' on':''}" data-jvs="${id}"><span class="ic">${icon(id)}</span>${svc(id).n}</button>`).join('')}</div>
- <div class="step"><span class="n">3</span><b>Parlez</b><span style="flex:1"></span><button class="say" data-say="s3" aria-label="Écouter">🔊</button></div>
- <p class="meta" style="margin:0">Dites : votre <b>nom</b>, votre <b>quartier</b>, votre <b>métier</b>, depuis <b>combien d'années</b> vous travaillez.</p>
+const SAY={all:"Bienvenue chez AlloDépann. Pour vous inscrire, vous n'avez rien à écrire. Appuyez sur le gros bouton rouge, puis dites lentement : votre nom, votre numéro de téléphone, votre quartier, votre métier, et depuis combien d'années vous travaillez. Appuyez encore sur le bouton pour arrêter. Ensuite, appuyez sur le bouton vert, Envoyer.",
+ s4:"Appuyez sur le bouton vert pour envoyer. Nous vous appellerons."};
+function say(k){try{const s=speechSynthesis;s.cancel();const u=new SpeechSynthesisUtterance(SAY[k]||k);u.lang='fr-FR';u.rate=.92;const v=s.getVoices().find(x=>/^fr/i.test(x.lang));if(v)u.voice=v;s.speak(u)}catch(e){}}
+/* ---- Lecture du message : numéro, métiers, quartier, nom, expérience ---- */
+const NOA=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const NU={zero:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16},NT={vingt:20,vingts:20,trente:30,quarante:40,cinquante:50,soixante:60};
+function wordsToDigits(txt){const w=NOA(txt).replace(/[-,.;:!?]/g,' ').replace(/\+\s*225/g,' ').split(/\s+/).filter(Boolean);let out='',i=0;const sep=()=>{out+=' '};
+ while(i<w.length){let x=w[i];
+  if(/^\d+$/.test(x)){out+=x;i++;continue}
+  let v=null;
+  if(x==='quatre'&&/^vingts?$/.test(w[i+1]||'')){v=80;i+=2}
+  else if(x in NT){v=NT[x];i++}
+  else if(x in NU){v=NU[x];i++;out+=String(v).padStart(v>=10?2:1,'0');continue}
+  else{if(x!=='et')sep();i++;continue}
+  if(w[i]==='et')i++;
+  let y=w[i];if(y in NU&&NU[y]>0&&(NU[y]<10||v===60||v===80)){v+=NU[y];i++;y=w[i];if((v===70||v===90)&&y in NU&&NU[y]>0&&NU[y]<10){v+=NU[y];i++}}
+  out+=String(v).padStart(2,'0')}
+ return out}
+function findPhone(txt){const raw=(String(txt)+' '+wordsToDigits(txt));const c=raw.replace(/(\d)[\s.\-]+(?=\d)/g,'$1').match(/\d{8,}/g)||[];
+ for(const d0 of c){let d=d0.replace(/^(00)?225/,'');const m=d.match(/0[1257]\d{8}/);if(m)return m[0].replace(/(\d{2})(?=\d)/g,'$1 ')}return''}
+const KW={elec:/electri/,macon:/macon|carrel|beton/,peint:/peint/,menui:/menuis|ebenist|bois/,plomb:/plomb/,clim:/clim|frigori|froid/,electro:/electromenag|frigo|machine a laver|congel|televis/,tel:/telephone|portable|smartphone/,nett:/nettoy|menage/,gaz:/\bgaz\b/,fosse:/fosse|vidang/,meca:/mecani|garag/,auto:/chauffeur|location/,crea:/graphis|logo|affiche|infograph/,impr:/imprim|serigraph/,photo:/photo|video|camera/,tatou:/tatou/};
+function readVoice(txt){const n=NOA(txt),r={ph:findPhone(txt),ss:Object.keys(KW).filter(k=>KW[k].test(n)),q:'',n:'',exp:''};
+ const Q=Object.values(Z).flat().sort((a,b)=>b.length-a.length);r.q=Q.find(q=>n.includes(NOA(q)))||'';
+ const m=n.match(/(?:je m'?\s?appelle|mon nom (?:c'?\s?est|est)|moi c'?\s?est|je suis)\s+([a-z']+(?:\s+[a-z']+){0,2})/);
+ if(m){const stop=/^(un|une|le|la|de|du|a|artisan|numero|telephone|plus|zero|mais|donc|ici|bonjour|plombier|electricien|macon|menuisier|peintre|mecanicien|et|j|je|mon|ma|depuis|au|a|habite|technicien|frigoriste|couturier|chauffeur)$/;const ws=[];for(const x of m[1].split(/\s+/)){if(stop.test(x))break;ws.push(x)}r.n=ws.map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(' ')}
+ const e=wordsToDigits(n.match(/(\S+\s+){0,2}ans/)?.[0]||'').match(/\d+/);if(e&&+e[0]<60)r.exp=e[0]+' ans';return r}
+let vrec=null,vchunks=[],vaudio='',vsec=0,vtimer=null,vtxt='',vreco=null,vinfo=null;
+function joinVoice(){const i=vinfo;
+ return `<div class="bar"><button class="back" data-go="join" aria-label="Retour">←</button><div><h3>Inscription en parlant</h3><div class="price">Rien à écrire</div></div></div>
+ <div class="wrap"><button class="btn alt" data-say="all" style="display:flex;gap:8px;align-items:center;justify-content:center;font-size:17px">🔊 Écouter les explications</button>
+ <div class="card"><b>Appuyez sur le bouton rouge et dites :</b><div style="font-size:17px;line-height:1.9;margin-top:6px">👤 votre <b>nom</b><br>📞 votre <b>numéro de téléphone</b><br>📍 votre <b>quartier</b><br>🛠 votre <b>métier</b><br>⏳ depuis <b>combien d'années</b></div></div>
  <button type="button" class="mic${vrec?' rec':''}" id="vmic" aria-label="${vrec?'Arrêter':'Enregistrer'}">${vrec?'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="#fff"/></svg>':MIC.replace('width="24" height="24"','')}</button>
  <p id="vst" style="text-align:center;font-weight:600;margin:0">${vrec?'Je vous écoute… '+vsec+' s · appuyez pour arrêter':vaudio?'Message enregistré ✓':'Appuyez sur le bouton rouge pour parler'}</p>
- ${vaudio?`<audio controls src="${vaudio}" style="width:100%;margin-top:8px"></audio><button type="button" class="btn alt" data-vredo="1">Recommencer</button>`:''}
- <div class="step"><span class="n">4</span><b>Envoyer</b><span style="flex:1"></span><button class="say" data-say="s4" aria-label="Écouter">🔊</button></div>
- <button type="button" class="btn" style="background:#1faa59;font-size:18px" data-vsend="1">Envoyer ✓</button>
+ ${vaudio?`<audio controls src="${vaudio}" style="width:100%;margin-top:8px"></audio>
+ ${i&&(i.ph||i.n||i.ss.length||i.q)?`<div class="card"><b>Nous avons compris :</b><div style="font-size:16px;line-height:1.8;margin-top:4px">${i.n?'👤 '+esc(i.n)+'<br>':''}${i.ph?'📞 <b>'+esc(i.ph)+'</b><br>':'📞 <span style="color:var(--or)">numéro pas compris : redites-le lentement</span><br>'}${i.q?'📍 '+esc(i.q)+'<br>':''}${i.ss.length?'🛠 '+i.ss.map(x=>esc(svc(x).n)).join(', ')+'<br>':''}${i.exp?'⏳ '+esc(i.exp):''}</div>${i.ph?'<button type="button" class="btn alt" data-vread="1">🔊 Réécouter mon numéro</button>':''}</div>`:''}
+ <button type="button" class="btn alt" data-vredo="1">Recommencer</button>
+ <button type="button" class="btn" style="background:#1faa59;font-size:19px" data-vsend="1">Envoyer ✓</button>`:''}
  ${CONF.whatsapp?`<p class="meta" style="text-align:center;margin:16px 0 4px">Ou envoyez-nous un message vocal sur WhatsApp :</p><a class="btn alt" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${waNum(CONF.whatsapp)}?text=${encodeURIComponent('Bonjour AlloDépann, je suis artisan et je veux m\'inscrire. Je vous envoie un message vocal.')}">Vocal WhatsApp au ${esc(CONF.whatsapp)}</a>`:''}</div>`}
+function vReco(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;try{const r=new SR();r.lang='fr-FR';r.continuous=true;r.interimResults=false;
+ r.onresult=e=>{for(let k=e.resultIndex;k<e.results.length;k++)if(e.results[k].isFinal)vtxt+=' '+e.results[k][0].transcript};
+ r.onend=()=>{if(vrec&&vreco===r){try{r.start()}catch(x){}}};r.onerror=()=>{};vreco=r;r.start()}catch(e){}}
 async function vStart(){if(!navigator.mediaDevices||!window.MediaRecorder)return toast('Enregistrement impossible sur ce téléphone : utilisez WhatsApp');
  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mt=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'].find(x=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x))||'';
-  vchunks=[];vrec=new MediaRecorder(st,mt?{mimeType:mt,audioBitsPerSecond:16000}:{audioBitsPerSecond:16000});vrec.ondataavailable=e=>{if(e.data.size)vchunks.push(e.data)};
-  vrec.onstop=()=>{st.getTracks().forEach(x=>x.stop());const b=new Blob(vchunks,{type:vrec.mimeType||'audio/webm'});vrec=null;clearInterval(vtimer);const fr=new FileReader();fr.onload=()=>{vaudio=fr.result;if(vaudio.length>900000){vaudio='';toast('Message trop long : 2 minutes au maximum')}render()};fr.readAsDataURL(b)};
-  vrec.start();vsec=0;vtimer=setInterval(()=>{vsec++;const s=document.getElementById('vst');if(s)s.textContent='Je vous écoute… '+vsec+' s · appuyez pour arrêter';if(vsec>=120&&vrec)vrec.stop()},1000);render()}
+  vchunks=[];vtxt='';vinfo=null;vrec=new MediaRecorder(st,mt?{mimeType:mt,audioBitsPerSecond:16000}:{audioBitsPerSecond:16000});vrec.ondataavailable=e=>{if(e.data.size)vchunks.push(e.data)};
+  vrec.onstop=()=>{st.getTracks().forEach(x=>x.stop());const b=new Blob(vchunks,{type:vrec.mimeType||'audio/webm'});vrec=null;clearInterval(vtimer);const rc=vreco;vreco=null;try{rc&&rc.stop()}catch(x){}
+   const fr=new FileReader();fr.onload=()=>{vaudio=fr.result;if(vaudio.length>900000){vaudio='';toast('Message trop long : 2 minutes au maximum')}
+    setTimeout(()=>{vinfo=readVoice(vtxt);render();if(vinfo.ph)say('Merci. Votre numéro est : '+vinfo.ph.replace(/^0/,'zéro ').split(' ').join(', ')+'. Si c\'est juste, appuyez sur le bouton vert, Envoyer.');else if(vtxt)say('Nous n\'avons pas bien compris votre numéro. Vous pouvez recommencer, ou envoyer quand même.');else say('s4')},900)};fr.readAsDataURL(b)};
+  vrec.start();vReco();vsec=0;vtimer=setInterval(()=>{vsec++;const s=document.getElementById('vst');if(s)s.textContent='Je vous écoute… '+vsec+' s · appuyez pour arrêter';if(vsec>=120&&vrec)vrec.stop()},1000);render()}
  catch(e){toast('Autorisez le micro pour enregistrer, ou utilisez WhatsApp')}}
 function joinV(){const my=ld('ad_mycand',null);
  return `<div class="bar"><button class="back" data-go="home" aria-label="Retour">←</button><div><h3>Devenir artisan AlloDépann</h3><div class="price">Inscription gratuite</div></div></div>
@@ -619,9 +642,10 @@ function candView(){const F={new:'Nouvelles',ok:'Acceptées',ko:'Non retenues'},
  <p class="meta" style="margin:8px 0 0">Les artisans s'inscrivent depuis l'accueil (« Vous êtes artisan ? »). Lien direct à partager : <b>${esc(lien)}#rejoindre</b></p>
  ${L.length?L.map(c=>`<div class="card"${c.test?' style="border-style:dashed;border-color:var(--or)"':''}><div class="row"><b>${esc(c.n||'Artisan (vocal)')}${c.test?' <span class="badge w">ESSAI</span>':''}</b><span class="meta" style="font-size:13px">${new Date(c.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div>
   ${c.voice?`<div class="badge w" style="margin-top:6px">🎤 Inscription vocale</div>${c.audio?`<audio controls preload="none" src="${c.audio}" style="width:100%;margin-top:8px"></audio>`:'<p class="meta">Pas de message enregistré : appelez-le.</p>'}`:''}
-  <div style="line-height:1.7;margin-top:6px;font-size:14px"><div>📞 ${telA(c.ph)}</div><div>📍 ${esc(c.q||'à demander')}${sect(c.q)?' · '+esc(sect(c.q)):''}</div><div>🛠 ${c.ss.length?c.ss.map(x=>esc(svc(x)?svc(x).n:x)).join(', '):'à demander'}</div><div>⏳ ${esc(c.exp||'—')}</div>${(c.eq||[]).length?`<div>🧰 ${c.eq.map(esc).join(', ')}</div>`:''}${(c.dispo||[]).length?`<div>🕒 ${c.dispo.map(esc).join(', ')}</div>`:''}</div>
+  ${c.voice&&c.txt?`<details style="margin-top:6px"><summary class="meta">Texte compris automatiquement</summary><p class="meta" style="margin:4px 0 0">« ${esc(c.txt)} »</p></details>`:''}
+  <div style="line-height:1.7;margin-top:6px;font-size:14px"><div>📞 ${c.ph?telA(c.ph):'<span style="color:var(--or)">numéro à écouter dans le message</span>'}</div><div>📍 ${esc(c.q||'à demander')}${sect(c.q)?' · '+esc(sect(c.q)):''}</div><div>🛠 ${c.ss.length?c.ss.map(x=>esc(svc(x)?svc(x).n:x)).join(', '):'à demander'}</div><div>⏳ ${esc(c.exp||'—')}</div>${(c.eq||[]).length?`<div>🧰 ${c.eq.map(esc).join(', ')}</div>`:''}${(c.dispo||[]).length?`<div>🕒 ${c.dispo.map(esc).join(', ')}</div>`:''}</div>
   ${c.desc?`<p style="margin:8px 0 0;font-size:14px">« ${esc(c.desc)} »</p>`:''}
-  ${c.st==='new'?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${waNum(c.ph)}?text=${encodeURIComponent('Bonjour '+prenom(c.n)+', ici AlloDépann. Nous avons bien reçu votre candidature. Quand pouvez-vous nous montrer des photos de vos travaux ou passer pour un entretien ?')}">Écrire sur WhatsApp</a><button class="btn or" data-cok="${c.id}">Accepter et ajouter à mon équipe</button><button class="btn alt" data-cko="${c.id}">Ne pas retenir</button>`
+  ${c.st==='new'?`${c.ph?'':'<!--'}<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${waNum(c.ph)}?text=${encodeURIComponent('Bonjour '+prenom(c.n)+', ici AlloDépann. Nous avons bien reçu votre candidature. Quand pouvez-vous nous montrer des photos de vos travaux ou passer pour un entretien ?')}">Écrire sur WhatsApp</a>${c.ph?'':'-->'}<button class="btn or" data-cok="${c.id}">Accepter et ajouter à mon équipe</button><button class="btn alt" data-cko="${c.id}">Ne pas retenir</button>`
   :c.st==='ok'?`<p class="meta">Acceptée${c.aid&&team.find(a=>a.id===c.aid)?' · dans Mes artisans, code '+esc(team.find(a=>a.id===c.aid).code):''}</p>${c.aid&&team.find(a=>a.id===c.aid)?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waLink(team.find(a=>a.id===c.aid))}">Envoyer son code par WhatsApp</a>`:''}<button class="btn alt" style="color:var(--red)" data-cdel="${c.id}">Retirer de la liste</button>`
   :`<p class="meta">Non retenue${c.why?' · '+esc(c.why):''}</p><button class="btn alt" data-cre="${c.id}">Revoir cette candidature</button><button class="btn alt" style="color:var(--red)" data-cdel="${c.id}">Retirer de la liste</button>`}</div>`).join('')
  :`<p class="empty">${cfil==='new'?'Aucune nouvelle candidature.':'Rien ici pour le moment.'}</p>`}</div>`}
@@ -752,7 +776,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
   r.rap={panne:v('#rp'),mat:readMat(),mn,mx,dur:v('#rd'),t:Date.now()};put(r);close();render();toast('Constat envoyé au gérant')}
  else if(t.id==='mf'){const c=calcM();if(!c.mo&&!c.mat)return toast('Indiquez au moins la main-d\'œuvre');const r=c.r;
   const upd=r.k==='devis';r.dv=buildDv(c);r.fin={mat:c.mat,mo:c.mo,dep:c.dep,com:c.com,art:c.art,total:c.total};r.mf={mats:c.mats,mo:c.mo,dep:c.dep,cmo:c.cmo,cmat:c.cmat};r.k='devis';r.rev=(r.rev||0)+1;put(r);close();render();toast(upd?'Devis modifié : le client est prévenu':'Devis envoyé au client')}
- else if(t.id==='cvf'){const c=cands.find(x=>x.id===t.dataset.id),ss=readBoxes(t,'cvs');if(!ss.length)return toast('Cochez au moins un métier');c.n=v('#cvn');c.ss=ss;c.q=v('#cvq');putCand(c);close();setTimeout(()=>{const b=document.createElement('button');b.dataset.cok=c.id;document.body.appendChild(b);b.click();b.remove()},50)}
+ else if(t.id==='cvf'){const c=cands.find(x=>x.id===t.dataset.id),ss=readBoxes(t,'cvs');if(!ss.length)return toast('Cochez au moins un métier');c.n=v('#cvn');c.ph=v('#cvp');c.ss=ss;c.q=v('#cvq');putCand(c);close();setTimeout(()=>{const b=document.createElement('button');b.dataset.cok=c.id;document.body.appendChild(b);b.click();b.remove()},50)}
  else if(t.id==='ckf'){const c=cands.find(x=>x.id===t.dataset.id);c.st='ko';c.why=v('#ckw');putCand(c);close();render();toast('Candidature non retenue')}
  else if(t.id==='wr'){const r=R(t.dataset.id),o=(t.querySelector('input[name=wo]:checked')||{}).value;r.waR={t:Date.now(),autre:o==='autre'?(v('#wan')||'?'):''};put(r);close();render();toast('WhatsApp noté')}
  else if(t.id==='gx'){const r=R(t.dataset.id),m=v('#gxm');if(!m)return toast('Choisissez un motif');gxPend={id:r.id,m,txt:v('#gxt')};
@@ -803,17 +827,17 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.tdelall){const n=reqs.filter(r=>r.test).length;modal(`<h2>Supprimer tous les essais&nbsp;?</h2><p>${n} demande${n>1?'s':''} d'essai ser${n>1?'ont':'a'} supprimée${n>1?'s':''} pour tout le monde, historique compris.</p><p class="meta">Les vraies demandes ne sont pas touchées. Cette action est définitive.</p><button class="btn" style="background:var(--red)" data-tsdelok="1">Oui, supprimer les essais</button><button class="btn alt" data-x>Non</button>`)}
  else if(d.tsdelok){const T=reqs.filter(r=>r.test),ids=new Set([...T.map(r=>r.id),...hist.filter(h=>h.test).map(h=>h.id)]);reqs=reqs.filter(r=>!r.test);hist=hist.filter(h=>!ids.has(h.id));T.forEach(r=>del(r.id));if(db)ids.forEach(id=>db.doc('hist/'+id).delete().catch(()=>{}));else sv('ad_hist',hist);close();render();toast('Essais supprimés')}
  else if(d.say){say(d.say)}
- else if(d.jvs){const i=vss.indexOf(d.jvs);if(i>=0)vss.splice(i,1);else vss.push(d.jvs);t.classList.toggle('on')}
+ else if(d.vread){if(vinfo&&vinfo.ph)say('Votre numéro est : '+vinfo.ph.replace(/^0/,'zéro ').split(' ').join(', '))}
  else if(t.id==='vmic'){if(vrec)vrec.stop();else vStart()}
- else if(d.vredo){vaudio='';render()}
- else if(d.vsend){const ph=(document.getElementById('vph')||{}).value||'';if(ph.replace(/\D/g,'').length<8){say('s1');return toast('Tapez votre numéro de téléphone')}if(!vaudio&&!vss.length){say('s3');return toast('Parlez dans le bouton rouge')}if(vrec)return toast('Appuyez d\'abord sur le bouton rouge pour arrêter');
-  const c={id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:'',ph:ph.trim(),ss:vss.slice(),q:'',voice:true,audio:vaudio,t:Date.now(),st:'new',uid:me.id||null};if(testOn())c.test=true;
-  putCand(c);sv('ad_mycand',{id:c.id,t:c.t});vaudio='';vss=[];go('home');say('Merci. Votre inscription est envoyée. Nous allons vous appeler.');
-  modal(`<h2>C'est envoyé ✓</h2><p style="font-size:17px">Merci. Nous allons vous appeler au <b>${esc(c.ph)}</b>.</p><button class="btn alt" data-x>Fermer</button>`)}
+ else if(d.vredo){vaudio='';vinfo=null;vtxt='';render()}
+ else if(d.vsend){if(vrec)return toast('Appuyez d\'abord sur le bouton rouge pour arrêter');if(!vaudio){say('all');return toast('Appuyez sur le bouton rouge pour parler')}
+  const i=vinfo||{ph:'',ss:[],q:'',n:'',exp:''},c={id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:i.n,ph:i.ph,ss:i.ss,q:i.q,exp:i.exp,voice:true,audio:vaudio,txt:vtxt.trim().slice(0,2000),t:Date.now(),st:'new',uid:me.id||null};if(testOn())c.test=true;
+  putCand(c);sv('ad_mycand',{id:c.id,t:c.t});vaudio='';vinfo=null;vtxt='';go('home');say('Merci. Votre inscription est envoyée. Nous allons vous appeler.');
+  modal(`<h2>C'est envoyé ✓</h2><p style="font-size:17px">Merci. Nous allons vous appeler${c.ph?' au <b>'+esc(c.ph)+'</b>':''}.</p><button class="btn alt" data-x>Fermer</button>`)}
  else if(d.cfil){cfil=d.cfil;render()}
- else if(d.cok&&(()=>{const c=cands.find(x=>x.id===d.cok);return c&&(!c.n||!c.q||!c.ss.length)})()){const c=cands.find(x=>x.id===d.cok);
-  modal(`<form id="cvf" data-id="${c.id}"><h2>Compléter la fiche</h2><p class="meta">Écoutez son message ou appelez-le au ${telA(c.ph)}, puis complétez.</p>${c.audio?`<audio controls src="${c.audio}" style="width:100%"></audio>`:''}
-  <label class="l" for="cvn">Nom</label><input type="text" id="cvn" required value="${esc(c.n)}"><label class="l">Métiers</label>${svcBoxes(c.ss,'cvs')}<label class="l" for="cvq">Quartier</label><select id="cvq" required><option value="">Choisir</option>${qOpts(c.q)}</select>
+ else if(d.cok&&(()=>{const c=cands.find(x=>x.id===d.cok);return c&&(!c.n||!c.q||!c.ss.length||!c.ph)})()){const c=cands.find(x=>x.id===d.cok);
+  modal(`<form id="cvf" data-id="${c.id}"><h2>Compléter la fiche</h2><p class="meta">Écoutez son message${c.ph?' ou appelez-le au '+telA(c.ph):''}, puis vérifiez et complétez.</p>${c.audio?`<audio controls src="${c.audio}" style="width:100%"></audio>`:''}
+  <label class="l" for="cvn">Nom</label><input type="text" id="cvn" required value="${esc(c.n)}"><label class="l" for="cvp">Téléphone</label><input type="tel" id="cvp" required value="${esc(c.ph)}"><label class="l">Métiers</label>${svcBoxes(c.ss,'cvs')}<label class="l" for="cvq">Quartier</label><select id="cvq" required><option value="">Choisir</option>${qOpts(c.q)}</select>
   <button class="btn or" type="submit">Accepter et ajouter à mon équipe</button><button type="button" class="btn alt" data-x>Annuler</button></form>`)}
  else if(d.cok){const c=cands.find(x=>x.id===d.cok);if(!c)return;let a=team.find(x=>x.ph.replace(/\D/g,'').slice(-10)===c.ph.replace(/\D/g,'').slice(-10));
   if(!a){a={id:'a'+Date.now().toString(36),n:c.n,ph:c.ph,s:c.ss[0],ss:c.ss,q:c.q,code:newCode()};team.push(a);putTeam(a)}
@@ -865,7 +889,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='44';
+const APP_V='45';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
