@@ -461,7 +461,7 @@ function service(){
  <select id="qr"><option value="">Choisir…</option>${qOpts(draft.q||client.q)}<optgroup label="Ailleurs"><option value="__hz">Je suis hors de cette zone</option></optgroup></select>
  <label class="l" for="adr">Repère pour vous trouver (maison, bureau, boutique…)</label>
  <input type="text" id="adr" placeholder="Ex. : boutique derrière la pharmacie, portail bleu" value="${esc(draft.adr||client.adr)}">
- <div id="geobox">${geoBox()}</div>
+ <div id="geobox">${geoBox()}</div>${draft.want?`<div class="sum" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>👷 Vous demandez <b>${esc(prenom(draft.want.n))}</b>, comme la dernière fois</span><button type="button" class="chip" data-wantx="1">Retirer</button></div>`:''}
  <label class="l">${D?'Pour quand&nbsp;?':'Quand l\'artisan peut-il passer constater&nbsp;?'}</label>
  <div class="chips">${[['now','Tout de suite'],['today','Aujourd\'hui'],['tomorrow','Demain'],['date','Autre date']].map(([k,t])=>`<button type="button" class="chip${draft.w===k?' on':''}" data-w="${k}">${t}</button>`).join('')}</div>
  <input type="date" id="dt" style="margin-top:10px;${draft.w==='date'?'':'display:none'}" value="${esc(draft.dt)}">
@@ -556,7 +556,7 @@ function histC(){const L=myHist(),dd=t=>t?new Date(t).toLocaleDateString('fr-FR'
   ${ok?phStrip(R(r.id)||r,false):''}${ok&&r.dv&&r.dv.length?devisHtml(r):''}${ok&&r.payC?`<p class="meta" style="color:var(--ok)">✓ Payé à AlloDépann : ${fmt(r.payC.m)} par ${esc(r.payC.mode)} le ${dC(r.payC.t)}${r.payC.ref?' · réf. '+esc(r.payC.ref):''}</p>`:''}
   ${ok?(r.note?`<p class="meta">Votre note : ${stars(r.note)}${r.avis&&(r.avis.tags||[]).length?' · '+r.avis.tags.map(esc).join(', '):''}</p>${r.avis&&r.avis.txt?`<p class="meta" style="margin-top:0">« ${esc(r.avis.txt)} »</p>`:''}${R(r.id)?`<button class="chip noprint" data-avis="${r.id}">${r.avis?'Modifier mon avis':'Ajouter un commentaire'}</button>`:''}`:`<p class="meta noprint">Notez l'artisan :</p><div class="stars noprint" data-rate="${r.id}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} étoile${n>1?'s':''}">★</button>`).join('')}</div>`):`<p class="meta">Motif : ${esc(r.motif||'annulée à votre demande')}</p>`}
   ${ok?garInfo(R(r.id)||r,'cl'):''}${ok&&R(r.id)&&!(R(r.id).gar&&R(r.id).gar.st==='open')&&garOk(R(r.id))?`<button class="btn alt noprint" data-gar="${r.id}">⚠️ Signaler un problème · garantie jusqu'au ${dL(garEnd(R(r.id)))}</button>`:''}
-  <button class="btn alt noprint" data-hprint="${r.id}">Imprimer cette demande</button></div>`}).join('')
+  ${svc(r.s)?`<button class="btn alt noprint" data-again="${r.id}">🔁 Refaire cette demande</button>`:''}<button class="btn alt noprint" data-hprint="${r.id}">Imprimer cette demande</button></div>`}).join('')
  :'<p class="empty">Aucune demande terminée pour l\'instant.<br>Vos demandes apparaissent ici une fois terminées ou annulées.</p>'}</div>`}
 
 function admin(){
@@ -598,7 +598,7 @@ function admin(){
  ${phStrip(r,false)}<div class="meta">${esc(r.q)}${r.adr?' · '+esc(r.adr):''} · ${esc(r.when)}${r.geo?` · <a href="${geoUrl(r.geo)}" target="_blank" rel="noopener">📍 Voir sur la carte</a>`:''}</div>
  <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div>
  ${r.photo?`<img class="prev" src="${r.photo}" alt="Photo envoyée par le client">`:''}${CONF.whatsapp?waInfo(r):''}
- ${r.art?`<p class="meta">Artisan : ${artLine(r)}${r.visite?' · passage '+esc(r.visite):''}</p>`:''}${act}<button class="chip" style="margin-top:8px" data-tst="${r.id}">${r.test?'Ce n\'est pas un essai':'Marquer comme essai'}</button></div>`}).join('')
+ ${r.want&&(!r.art||r.art.id!==r.want.id)?`<p class="meta" style="color:var(--or)">👷 Le client demande ${esc(r.want.n)}, comme la dernière fois</p>`:''}${r.art?`<p class="meta">Artisan : ${artLine(r)}${r.visite?' · passage '+esc(r.visite):''}</p>`:''}${act}<button class="chip" style="margin-top:8px" data-tst="${r.id}">${r.test?'Ce n\'est pas un essai':'Marquer comme essai'}</button></div>`}).join('')
  :afil==='hz'?'':'<p class="empty">Rien ici pour le moment.</p>'}
  <p class="note">${dbNote()}</p>${fbMode?'<button class="btn alt" data-logout>Quitter l\'espace gérant</button>':''}</div>`}
 
@@ -824,10 +824,10 @@ const upTot=()=>{const t=document.getElementById('dvt');if(t)t.textContent=fmt(r
 
 function artStats(a){const all=[...hAll(),...reqs.filter(x=>RL(x)&&open(x))],m=new Map();all.forEach(x=>m.set(x.id,x));const L=[...m.values()].filter(x=>x.art&&x.art.id===a.id),nt=L.filter(x=>x.note);
  return{cours:reqs.filter(x=>x.art&&x.art.id===a.id&&['constat','devis','travaux'].includes(x.k)).length,fini:L.filter(x=>x.k==='fini').length,ann:L.filter(x=>x.k==='annule').length,note:nt.length?(nt.reduce((s,x)=>s+x.note,0)/nt.length).toFixed(1).replace('.',','):''}}
-function apList(r){const rq=sect(r.q),cur=r.k!=='refus'&&r.art?r.art.id:'',sc=a=>({on:0,busy:20,off:40}[a.dispo||'on'])+(artS(a).includes(r.s)?0:10)+(a.q===r.q?0:sect(a.q)===rq?1:2);
+function apList(r){const rq=sect(r.q),cur=r.k!=='refus'&&r.art?r.art.id:'',sc=a=>(r.want&&r.want.id===a.id?-100:0)+({on:0,busy:20,off:40}[a.dispo||'on'])+(artS(a).includes(r.s)?0:10)+(a.q===r.q?0:sect(a.q)===rq?1:2);
  const L=team.slice().sort((x,y)=>sc(x)-sc(y)||String(x.n).localeCompare(String(y.n)));
  return `<div class="apl">${L.map(a=>{const i=team.indexOf(a),st=artStats(a),ok=artS(a).includes(r.s),pz=a.q===r.q?'Même quartier que le client':sect(a.q)===rq?'Même secteur que le client':'Autre secteur';
-  return `<label class="apc"><div class="row"><span style="display:flex;gap:10px;align-items:center"><input type="radio" name="ap" value="${i}"${a.id===cur?' checked':''}><b>${esc(a.n)}</b></span><span style="text-align:right">${dDot(a)}<br><span class="meta" style="font-size:13px">${esc(a.q||'')}</span></span></div>
+  return `<label class="apc"><div class="row"><span style="display:flex;gap:10px;align-items:center"><input type="radio" name="ap" value="${i}"${a.id===cur?' checked':''}><b>${esc(a.n)}</b>${r.want&&r.want.id===a.id?' <span class="badge w">demandé</span>':''}</span><span style="text-align:right">${dDot(a)}<br><span class="meta" style="font-size:13px">${esc(a.q||'')}</span></span></div>
   ${ok?'':'<div class="meta" style="font-size:12px;color:var(--or)">Autre métier : '+esc(artLbl(a))+'</div>'}
   <div class="apx"><div>📞 <b>${esc(a.ph)}</b></div><div>📍 ${esc(a.q||'—')}${sect(a.q)?' · '+esc(sect(a.q)):''} · <span style="color:${a.q===r.q||sect(a.q)===rq?'var(--ok)':'var(--or)'}">${pz}</span></div><div>🛠 ${esc(artLbl(a))}</div>
   <div>📋 ${st.cours} mission${st.cours>1?'s':''} en cours · ${st.fini} terminée${st.fini>1?'s':''}${st.ann?' · '+st.ann+' annulée'+(st.ann>1?'s':''):''}${st.note?' · '+st.note+' ★':''}</div>${fbMode?`<div>${pushes[a.id]&&(pushes[a.id].toks||[]).length?'🔔 Notifications activées':'🔕 Notifications non activées : prévenez-le par WhatsApp'}</div>`:''}</div></label>`}).join('')}</div>`}
@@ -860,7 +860,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const t=e.target
   if(!draft.q)return toast('Indiquez votre localité');
   if(!cn||ct.replace(/\D/g,'').length<8)return toast('Indiquez votre nom et un numéro de téléphone valide');
   client={n:cn,t:ct,q:draft.q,adr:draft.adr};sv('ad_client',client);
-  const r={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),s:cur,pb:draft.pb,desc:draft.desc,q:draft.q,adr:draft.adr,when:when(draft),photo:draft.photo||'',cn,ct,k:'acc',t:Date.now()};if(draft.geo)r.geo=draft.geo;
+  const r={...(draft.want?{want:draft.want}:{}),id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),s:cur,pb:draft.pb,desc:draft.desc,q:draft.q,adr:draft.adr,when:when(draft),photo:draft.photo||'',cn,ct,k:'acc',t:Date.now()};if(draft.geo)r.geo=draft.geo;
   r.uid=me.id||null;if(testOn())r.test=true;reqs.push(r);mine.push(r.id);sv('ad_mine',mine);seen[r.id]='acc';sv('ad_seen',seen);put(r);draft={};
   modal(`<h2>Demande acceptée</h2><p>Merci ${esc(cn)}. Notre équipe choisit l'artisan qui convient et vous appelle au <b>${esc(ct)}</b>.</p><p class="meta">${DIRECT.includes(r.s)?'Vous recevrez ensuite une offre de prix à valider.':'L\'artisan constate la panne, puis vous recevez le devis à valider. Les travaux ne commencent qu\'après votre accord.'}</p>${waAllo(r)?'<p class="meta" style="margin-bottom:0"><b>Pour être traité plus vite</b>, prévenez-nous aussi sur WhatsApp : le message est déjà prêt, il suffit de l\'envoyer.</p>'+waBtn(r):''}<button class="btn${waAllo(r)?' alt':''}" data-close-go="reqs">Suivre ma demande</button>`)}
  else if(t.id==='jf'){const ss=readBoxes(t,'js');if(!ss.length)return toast('Cochez au moins un métier');if(!v('#jq'))return toast('Choisissez votre quartier');
@@ -912,6 +912,10 @@ const waInfo=r=>{const h=x=>new Date(x).toLocaleString('fr-FR',{day:'numeric',mo
 document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]');if(!t)return;const d=t.dataset;
  if(d.v){go(d.v)}
  else if(d.s){draft={};go('service',d.s)}
+ else if(d.again){const r=myHist().find(x=>x.id===d.again)||R(d.again);if(!r)return;const go2=same=>{draft={pb:r.pb||'',desc:r.desc||'',q:r.q,adr:r.adr||''};if(r.geo)draft.geo=r.geo;if(same&&r.art)draft.want={id:r.art.id,n:r.art.n};close();go('service',r.s);toast('Vérifiez les informations, puis envoyez')};
+  if(r.k==='fini'&&r.art&&(r.note||0)>=3){window._again=go2;modal(`<h2>Refaire cette demande</h2><p>« ${esc(svc(r.s).n)}${r.pb?' – '+esc(r.pb):''} » à ${esc(r.q)}.</p><button class="btn or" data-again2="1">Avec le même artisan (${esc(prenom(r.art.n))})</button><button class="btn alt" data-again2="0">Peu importe l'artisan</button><button class="btn alt" data-x>Annuler</button>`)}else go2(false)}
+ else if(d.wantx){delete draft.want;render()}
+ else if(d.again2){window._again&&window._again(d.again2==='1')}
  else if(d.go){go(d.go)}
  else if(d.p!==undefined){draft.pb=draft.pb===d.p?'':d.p;t.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.p===draft.pb));const s=svc(cur),l=document.getElementById('dlab');if(l)l.textContent=draft.pb?s.dl+' : '+draft.pb.toLowerCase():s.dl}
  else if(d.w){draft.w=d.w;t.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===t));document.getElementById('dt').style.display=d.w==='date'?'':'none'}
@@ -1033,7 +1037,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='52';
+const APP_V='53';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
