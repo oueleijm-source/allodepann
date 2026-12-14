@@ -337,7 +337,7 @@ function artCheck(){
 function stepCheck(){
  if(forceUpd||forceStep||view==='service'||document.getElementById('modal').classList.contains('on'))return;
  let ch=false;reqs.filter(x=>mineF(x)&&seen[x.id]===undefined).forEach(x=>{seen[x.id]=stK(x);ch=true});if(ch)sv('ad_seen',seen);
- const r=reqs.find(x=>mineF(x)&&seen[x.id]!==stK(x));if(!r)return gerCheck()||artCheck();
+ const r=reqs.find(x=>mineF(x)&&seen[x.id]!==stK(x));if(!r)return trkCheck()||gerCheck()||artCheck();
  const D=DIRECT.includes(r.s),s=svc(r.s);let t='',p='',btn='';const prevK=String(seen[r.id]).split(':')[0];
  if(prevK===r.k&&(r.k==='constat'||r.k==='devis')){t='Votre demande a été mise à jour';
   p=r.k==='devis'?`${D?'L\'offre':'Le devis'} « ${esc(s.n)} » a été modifié. Nouveau total : <b>${fmt(tot(r))}</b>. Merci de le vérifier avant de valider.`:`Le passage pour « ${esc(s.n)} » a changé : <b>${esc(prenom(r.art&&r.art.n))}</b> · ${esc(r.visite||r.when)}.`;btn='Voir ma demande'}
@@ -489,6 +489,18 @@ const waBtn=r=>waAllo(r)?`<a class="btn" style="background:#1faa59;text-align:ce
 const ctLine=()=>CT()?`Contact AlloDépann : ${telA(CT())}`:'';
 const payBox=()=>CT()&&PAY()?`<div class="sum" style="margin-top:10px;border-color:var(--ok)"><b>Paiement</b><br>Payez AlloDépann par <b>${esc(PAY())}</b> au ${CT().split('/').map(x=>`<b style="white-space:nowrap">${esc(x.trim())}</b>`).join(' ou ')}.<br><span class="meta">Ne payez pas l'artisan directement : tous les paiements se font à AlloDépann.</span></div>`:'';
 const prenom=n=>String(n||'').trim().split(/\s+/)[0];
+/* ---------- Suivi « en route / arrivé » et itinéraire ---------- */
+const trkOn=r=>(r.k==='constat'&&!r.rap)||r.k==='travaux'||(r.k==='devis'&&DIRECT.includes(r.s)),trk=r=>r.trk&&r.trk.k===r.k&&trkOn(r)?r.trk:null;
+const hm=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}).replace(':',' h ');
+const mapUrl=r=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([r.adr,r.q,'Grand-Bassam',"Côte d'Ivoire"].filter(Boolean).join(', '));
+function trkLine(r,who){const x=trk(r);if(!x)return'';const n=esc(prenom(r.art&&r.art.n));
+ return x.st==='arr'?`<div class="sum" style="margin-top:8px;border-color:var(--ok)"><b style="color:var(--ok)">✅ ${who==='art'?'Vous êtes arrivé':n+' est arrivé'}</b> à ${hm(x.at)}</div>`
+  :`<div class="sum" style="margin-top:8px;border-color:var(--or)"><b style="color:var(--or)">🚗 ${who==='art'?'Vous êtes en route':n+' est en route'}</b><br>Départ à ${hm(x.t)} · arrivée prévue vers <b>${hm(x.t+x.eta*60000)}</b></div>`}
+function trkBtns(r){if(!trkOn(r))return'';const x=trk(r);
+ return `<div class="acts" style="flex-wrap:wrap"><a class="btn alt" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="${mapUrl(r)}">🗺 Itinéraire</a>${!x?`<button class="btn or" data-trkgo="${r.id}">🚗 Je suis en route</button>`:x.st==='route'?`<button class="btn" style="background:var(--ok)" data-trkarr="${r.id}">📍 Je suis arrivé</button>`:''}</div>${trkLine(r,'art')}`}
+function trkCheck(){const ts=ld('ad_trkseen',{});const r=reqs.find(x=>mineF(x)&&trk(x)&&ts[x.id]!==x.trk.k+':'+x.trk.st);if(!r)return false;
+ ts[r.id]=r.trk.k+':'+r.trk.st;sv('ad_trkseen',ts);const x=r.trk,n=esc(prenom(r.art&&r.art.n));ding();
+ modal(x.st==='arr'?`<h2>✅ ${n} est arrivé</h2><p>Votre artisan est chez vous depuis ${hm(x.at)}.</p><button class="btn or" data-x>Très bien</button>`:`<h2>🚗 ${n} est en route</h2><p>Il est parti à ${hm(x.t)}. Arrivée prévue vers <b>${hm(x.t+x.eta*60000)}</b>.</p><p class="meta">Pensez à être présent et joignable.</p><button class="btn or" data-x>Très bien</button>`);return true}
 const artLineC=r=>r.art?`<b>${esc(prenom(r.art.n))}</b>`:'';
 const artLine=r=>r.art?`<b>${esc(r.art.n)}</b> · ${telA(r.art.ph)}`:'';
 
@@ -497,10 +509,10 @@ function reqList(){
  return `<div class="wrap"><h2 style="margin:6px 0 14px">Mes demandes en cours</h2>
  ${L.length?L.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let body='';
  if(r.k==='acc')body=`<div class="tip">Demande acceptée. Notre équipe choisit l'artisan et vous appelle au ${esc(r.ct)}.${CT()?'<br>'+ctLine():''}</div>${waBtn(r)}<div class="acts"><button class="btn alt" data-cancel="${r.id}">Annuler la demande</button></div>`;
- else if(r.k==='constat')body=`<div class="tip">Artisan envoyé : ${artLineC(r)}<br>Passage prévu : <b>${esc(r.visite)}</b>. Il constate la panne et nous transmet son rapport ; nous vous envoyons ensuite le devis ici. Rien n'est engagé avant votre accord.</div><div class="acts"><button class="btn alt" data-cancel="${r.id}">Annuler la demande</button></div>`;
+ else if(r.k==='constat')body=`${trkLine(r)}<div class="tip">Artisan envoyé : ${artLineC(r)}<br>Passage prévu : <b>${esc(r.visite)}</b>. Il constate la panne et nous transmet son rapport ; nous vous envoyons ensuite le devis ici. Rien n'est engagé avant votre accord.</div><div class="acts"><button class="btn alt" data-cancel="${r.id}">Annuler la demande</button></div>`;
  else if(r.k==='devis')body=`${r.rap?`<div class="tip"><b>Panne constatée :</b> ${esc(r.rap.panne)}</div>`:''}${devisHtml(r)}${r.art?`<p class="meta">Artisan : ${artLineC(r)}${CT()?' · '+ctLine():''}</p>`:''}
   <div class="acts"><button class="btn alt" data-ko="${r.id}">Refuser</button><button class="btn" style="background:var(--ok)" data-ok="${r.id}">Valider ${D?'l\'offre':'le devis'}</button></div>`;
- else if(r.k==='travaux')body=`<div class="tip">${D?'Offre validée':'Devis validé'} : ${artLineC(r)} ${D?'réalise la prestation':'réalise les travaux'}. Total convenu : <b>${fmt(tot(r))}</b></div>${r.payC?`<div class="sum" style="margin-top:10px;border-color:var(--ok)"><b style="color:var(--ok)">✓ Paiement reçu par AlloDépann</b><br>${fmt(r.payC.m)} par ${esc(r.payC.mode)} le ${dC(r.payC.t)}. Merci&nbsp;!</div>`:payBox()}<div class="acts"><button class="btn" data-fin="${r.id}">${D?'Prestation terminée':'Travaux terminés'}</button></div>`;
+ else if(r.k==='travaux')body=`${trkLine(r)}<div class="tip">${D?'Offre validée':'Devis validé'} : ${artLineC(r)} ${D?'réalise la prestation':'réalise les travaux'}. Total convenu : <b>${fmt(tot(r))}</b></div>${r.payC?`<div class="sum" style="margin-top:10px;border-color:var(--ok)"><b style="color:var(--ok)">✓ Paiement reçu par AlloDépann</b><br>${fmt(r.payC.m)} par ${esc(r.payC.mode)} le ${dC(r.payC.t)}. Merci&nbsp;!</div>`:payBox()}<div class="acts"><button class="btn" data-fin="${r.id}">${D?'Prestation terminée':'Travaux terminés'}</button></div>`;
  else if(r.k==='fini')body=`<p class="meta">Montant : ${fmt(tot(r))} · Notez l'artisan :</p><div class="stars" data-rate="${r.id}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" class="${n<=(r.note||0)?'on':''}" aria-label="${n} étoile${n>1?'s':''}">★</button>`).join('')}</div>`;
  else if(r.k==='annule')body=`<div class="tip">Cette demande a été annulée${r.motif?' ('+esc(r.motif.toLowerCase())+')':''}.${CT()?'<br>'+ctLine():''}</div>`;
  else body=`<div class="tip">Vous avez refusé le devis. Notre équipe vous recontacte pour vous proposer une autre solution.</div>`;
@@ -551,10 +563,10 @@ function admin(){
  ${afil==='hz'?hzView():''}${afil==='test'?`<div class="tip" style="margin-top:10px;background:var(--or2)"><b>Zone d'essai.</b> Ces demandes se traitent normalement, mais ne comptent ni dans « À traiter », ni dans les commissions, ni dans l'Historique et ses exports.<br>Pour qu'un téléphone envoie automatiquement des essais, ouvrez sur ce téléphone l'adresse de l'application suivie de <b>#essai</b> (et <b>#reel</b> pour revenir).</div>${RQ.length?`<button class="btn alt" data-tall="1">Classer toutes les demandes actuelles en essais (${RQ.length})</button>`:''}${TS.length?`<button class="btn alt" style="color:var(--red)" data-tdelall="1">Supprimer tous les essais (${TS.length})</button>`:''}`:''}
  ${L.length?L.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let act='';
  if(r.k==='acc'||r.k==='refus')act=`<button class="btn or" data-assign="${r.id}">${r.k==='refus'?'Envoyer un autre artisan':D?'Envoyer l\'artisan et l\'offre':'Envoyer un artisan'}</button>`;
- else if(r.k==='constat'&&!r.rap)act=`<div class="tip">En attente du rapport de constat de l'artisan.</div><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waMission(r)}">Prévenir l'artisan par WhatsApp</a><button class="btn alt" data-assign="${r.id}">Modifier l'artisan ou l'heure</button>`;
+ else if(r.k==='constat'&&!r.rap)act=`${trkLine(r)}<div class="tip">En attente du rapport de constat de l'artisan.</div><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waMission(r)}">Prévenir l'artisan par WhatsApp</a><button class="btn alt" data-assign="${r.id}">Modifier l'artisan ou l'heure</button>`;
  else if(r.k==='constat')act=`${rapHtml(r)}<button class="btn" data-mou="${r.id}">Établir le devis</button>`;
  else if(r.k==='devis')act=`${devisHtml(r)}${finHtml(r)}<p class="meta">En attente de la validation du client.</p><button class="btn alt" data-${r.rap?'mou':'assign'}="${r.id}">Modifier ${D?'l\'offre':'le devis'}</button>`;
- else if(r.k==='travaux')act=`${finHtml(r)}${payLine(r)}<button class="btn alt" data-fin="${r.id}">Marquer comme terminé</button>`;
+ else if(r.k==='travaux')act=`${trkLine(r)}${finHtml(r)}${payLine(r)}<button class="btn alt" data-fin="${r.id}">Marquer comme terminé</button>`;
  else if(r.k==='annule')act=`<div class="tip">Annulée le ${esc(new Date(r.annT||Date.now()).toLocaleDateString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${r.motif?' · motif : <b>'+esc(r.motif)+'</b>':''}${r.motifTxt?'<br>'+esc(r.motifTxt):''}${r.art?'<br>Artisan : '+esc(r.art.n):''}</div>`;
  else act=`${finHtml(r)}${payLine(r)}${r.note?`<p class="meta">Note du client : ${r.note}/5</p>`:''}`;
  if(r.k!=='fini'&&r.k!=='annule')act+=`<button class="btn alt" style="color:var(--red)" data-gcancel="${r.id}">Annuler la demande</button>`;
@@ -766,10 +778,10 @@ function artV(){
  const mesAvis=MA.length?`<div class="card"><div class="row"><b>Mes avis clients</b><span>${stars(Math.round(MA.reduce((s,r)=>s+r.note,0)/MA.length))} <b>${(MA.reduce((s,r)=>s+r.note,0)/MA.length).toFixed(1).replace('.',',')}</b></span></div><p class="meta" style="margin:2px 0 6px">${MA.length} note${MA.length>1?'s':''}. Les clients bien servis vous font travailler davantage.</p>${MA.slice(0,5).map(r=>`<div style="border-top:1px solid var(--line);padding:6px 0;font-size:14px">${stars(r.note)} · ${esc(svc(r.s)?svc(r.s).n:'')}${r.avis&&(r.avis.tags||[]).length?'<br><span class="meta">'+r.avis.tags.map(esc).join(' · ')+'</span>':''}${r.avis&&r.avis.txt?'<br>« '+esc(r.avis.txt)+' »':''}</div>`).join('')}</div>`:'';
  return `<div class="wrap"><h2 style="margin:6px 0 6px">Espace artisan</h2><p class="meta" style="margin:0">Vos missions, vos constats, vos travaux validés.</p>${sel}${me?`<div class="card"><b>Ma disponibilité</b> ${dDot(me)}<div class="chips" style="margin-top:8px">${Object.entries(DISPO).map(([k,[c,l]])=>`<button class="chip${(me.dispo||'on')===k?' on':''}" data-adispo="${k}">${l}</button>`).join('')}</div><p class="meta" style="margin:6px 0 0">Le gérant envoie d'abord les artisans disponibles.</p></div>`+gainsCard(me):''}${mesAvis}${me&&artLock&&!canAdmin()&&fbMode?pushCard():''}
  ${me?(M.length?M.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let b='';
- if(r.k==='constat'&&!r.rap)b=`<div class="tip">Allez constater sur place (${esc(r.visite)}), puis renseignez le matériel et votre main-d'œuvre.</div><button class="btn or" data-rap="${r.id}">Renseigner le constat</button>`;
+ if(r.k==='constat'&&!r.rap)b=`<div class="tip">Allez constater sur place (${esc(r.visite)}), puis renseignez le matériel et votre main-d'œuvre.</div>${trkBtns(r)}<button class="btn or" data-rap="${r.id}">Renseigner le constat</button>`;
  else if(r.k==='constat')b=`${rapHtml(r)}<p class="meta">Envoyé au gérant : il prépare le devis du client.</p><button class="btn alt" data-rap="${r.id}">Modifier le constat</button>`;
- else if(r.k==='devis')b=D?`<div class="tip"><b>Nouvelle mission.</b> Date : ${esc(r.visite||r.when)}${r.fin?' · vous recevrez '+fmt(r.fin.art):''}<br>Offre envoyée au client : attendez sa validation avant de commencer.</div>`:`<div class="tip">Devis envoyé au client. En attente de sa validation.</div>`;
- else if(r.k==='travaux')b=`<div class="tip" style="background:light-dark(#e3f3ea,#183324)"><b>Devis validé par le client : vous pouvez commencer.</b>${r.fin?`<br>Vous recevez : <b>${fmt(r.fin.art)}</b> (prix client ${fmt(r.fin.total)} − commission AlloDépann ${fmt(r.fin.com)})`:''}</div><button class="btn" data-fin="${r.id}">${D?'Prestation terminée':'Travaux terminés'}</button>`;
+ else if(r.k==='devis')b=D?`<div class="tip"><b>Nouvelle mission.</b> Date : ${esc(r.visite||r.when)}${r.fin?' · vous recevrez '+fmt(r.fin.art):''}<br>Offre envoyée au client : attendez sa validation avant de commencer.</div>${trkBtns(r)}`:`<div class="tip">Devis envoyé au client. En attente de sa validation.</div>`;
+ else if(r.k==='travaux')b=`${trkBtns(r)}<div class="tip" style="background:light-dark(#e3f3ea,#183324)"><b>Devis validé par le client : vous pouvez commencer.</b>${r.fin?`<br>Vous recevez : <b>${fmt(r.fin.art)}</b> (prix client ${fmt(r.fin.total)} − commission AlloDépann ${fmt(r.fin.com)})`:''}</div><button class="btn" data-fin="${r.id}">${D?'Prestation terminée':'Travaux terminés'}</button>`;
  else if(r.k==='fini')b=`<p class="meta">Terminé${r.fin?' · '+fmt(r.fin.art):''}${r.note?' · note du client '+r.note+'/5':''}</p>`;
  else if(r.k==='annule')b=`<p class="meta">Mission annulée par AlloDépann.</p>`;
  else b=`<p class="meta">Le client a refusé le devis.</p>`;
@@ -903,6 +915,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.tallok){const L=reqs.filter(RL);L.forEach(r=>{r.test=true;put(r)});const ids=new Set(L.map(r=>r.id));hist.filter(h=>!h.test&&!ids.has(h.id)).forEach(h=>{h.test=true;if(db)db.doc('hist/'+h.id).set(h).catch(()=>{});});if(!db)sv('ad_hist',hist);close();render();toast(L.length+' demandes classées en essais')}
  else if(d.tdelall){const n=reqs.filter(r=>r.test).length;modal(`<h2>Supprimer tous les essais&nbsp;?</h2><p>${n} demande${n>1?'s':''} d'essai ser${n>1?'ont':'a'} supprimée${n>1?'s':''} pour tout le monde, historique compris.</p><p class="meta">Les vraies demandes ne sont pas touchées. Cette action est définitive.</p><button class="btn" style="background:var(--red)" data-tsdelok="1">Oui, supprimer les essais</button><button class="btn alt" data-x>Non</button>`)}
  else if(d.tsdelok){const T=reqs.filter(r=>r.test),ids=new Set([...T.map(r=>r.id),...hist.filter(h=>h.test).map(h=>h.id)]);reqs=reqs.filter(r=>!r.test);hist=hist.filter(h=>!ids.has(h.id));T.forEach(r=>del(r.id));if(db)ids.forEach(id=>db.doc('hist/'+id).delete().catch(()=>{}));else sv('ad_hist',hist);close();render();toast('Essais supprimés')}
+ else if(d.trkgo){const r=R(d.trkgo);modal(`<h2>🚗 Je suis en route</h2><p>Dans combien de temps arrivez-vous chez ${esc(prenom(r.cn))}&nbsp;?</p><div class="chips" style="margin-top:6px">${[10,20,30,45,60,90].map(m=>`<button class="chip" data-trketa="${m}" data-tid="${r.id}">${m<60?m+' min':m===60?'1 h':'1 h 30'}</button>`).join('')}</div><a class="btn alt" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="${mapUrl(r)}">🗺 Voir l'itinéraire</a><button class="btn alt" data-x>Annuler</button>`)}
+ else if(d.trketa){const r=R(d.tid);r.trk={k:r.k,st:'route',t:Date.now(),eta:+d.trketa};put(r);close();render();toast('Le client est prévenu')}
+ else if(d.trkarr){const r=R(d.trkarr);r.trk={...r.trk,st:'arr',at:Date.now()};put(r);render();toast('Arrivée signalée au client')}
  else if(d.payc){const r=payAll().find(x=>x.id===d.payc);modal(payForm(r.id,'payC',r.fin.total,'Paiement du client · '+esc(r.cn)))}
  else if(d.paya){const r=payAll().find(x=>x.id===d.paya);modal(payForm(r.id,'payA',r.fin.art,'Paiement de l\'artisan · '+esc(r.art.n)))}
  else if(d.payall){const L=payAll().filter(r=>r.payC&&!r.payA&&r.art.id===d.payall);modal(payForm(d.payall,'all',L.reduce((x,r)=>x+r.fin.art,0),'Paiement de '+esc(L[0].art.n)+' · '+L.length+' mission'+(L.length>1?'s':''),L.length))}
@@ -984,7 +999,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='48';
+const APP_V='49';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
