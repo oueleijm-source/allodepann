@@ -1,7 +1,7 @@
 // Configuration d'AlloDépann Maison
 window.ALLO_CONFIG = {
-  // Code pour entrer dans l'espace Gestion (à changer avant de partager largement l'application)
-  adminCode: "2580",
+  // Comptes gérant (connexion e-mail + mot de passe, créés dans Firebase › Authentication)
+  admins: ["oueleijm@gmail.com", "kablanhonore48@gmail.com"],
 
   // Numéro AlloDépann affiché aux clients et aux artisans (les numéros des uns et des autres sont masqués)
   contact: "07 13 69 35 88 / 07 48 34 52 68",

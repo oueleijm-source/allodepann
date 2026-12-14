@@ -203,22 +203,26 @@ const modal=h=>{document.getElementById('sheet').innerHTML=h;document.getElement
 const close=()=>{document.getElementById('modal').classList.remove('on');if(typeof forceStep!=='undefined')forceStep=false;if(pending){pending=false;render()}setTimeout(()=>{if(typeof stepCheck==='function')stepCheck()},400)};
 let forceUpd=false,forceStep=false,seen=Object.fromEntries(Object.entries(ld('ad_seen',{})).map(([k,v])=>[k,String(v).includes(':')?v:String(v).replace('?','')+':0'+(String(v).endsWith('?')?'?':'')]));document.getElementById('modal').onclick=e=>{if(e.target.id==='modal'&&!forceUpd&&!forceStep)close()};
 const badge=()=>{[['nb',reqs.filter(r=>open(r)&&mineF(r)).length],['na',canAdmin()?reqs.filter(r=>RL(r)&&todo(r)).length+cands.filter(c=>c.st==='new').length:0],['nr',reqs.filter(r=>r.art&&r.art.id===meArt&&((r.k==='constat'&&!r.rap)||r.k==='travaux'||(r.k==='devis'&&DIRECT.includes(r.s)))).length]].forEach(([id,n])=>{const b=document.getElementById(id);b.hidden=!n;b.textContent=n})};
+let unsubs=[],RS={},codes={},teamOk=false,accOk=false;const L_=(q,f,e)=>{const u=q.onSnapshot(f,e||(()=>{}));unsubs.push(u);return u};
 let db=null,me={id:null,owner:false},mine=ld('ad_mine',[]),dbState='local',pending=false;
 const clean=o=>JSON.parse(JSON.stringify(o));
 const persistLocal=()=>{sv('ad_reqs4',reqs);sv('ad_team',team);sv('ad_cfg',cfg)};
 const dbErr=e=>toast(e&&e.code==='quota_exceeded'?'Base pleine : supprimez d\'anciennes demandes':e&&e.code==='invalid_argument'?'Action non autorisée pour votre compte':'Connexion impossible, réessayez');
 let hist=ld('ad_hist',[]),histSub=false,histErr=false,hper='all';const histTry=new Set();
 const evAdd=r=>{const e=r.ev||(r.ev=r.k==='acc'?[]:[{k:'acc',t:r.t||Date.now()},{k:r.k,t:0}]);if(!e.length)e.push({k:'acc',t:r.t||Date.now()});if(e[e.length-1].k!==r.k)e.push({k:r.k,t:Date.now()})};
-async function archive(r,x={}){const a=clean({...r,photo:'',hasPhoto:!!r.photo,archT:Date.now(),...x}),i=hist.findIndex(h=>h.id===a.id);if(i>=0)hist[i]=a;else hist.push(a);if(!db)return sv('ad_hist',hist);try{await db.doc('hist/'+a.id).set(a)}catch(e){dbErr(e)}}
+async function archive(r,x={}){if(fbMode&&!me.owner&&!(r.uid===me.id||(r.cu||[]).includes(me.id)))return;const a=clean({...r,photo:'',hasPhoto:!!r.photo,archT:Date.now(),...x}),i=hist.findIndex(h=>h.id===a.id);if(i>=0)hist[i]=a;else hist.push(a);if(!db)return sv('ad_hist',hist);try{await db.doc('hist/'+a.id).set(a)}catch(e){dbErr(e)}}
 const backfill=()=>{if(!db||!histSub||dbState!=='live')return;reqs.filter(r=>(r.k==='fini'||r.k==='annule')&&!histTry.has(r.id)).forEach(r=>{histTry.add(r.id);const h=hist.find(x=>x.id===r.id);if(!h||h.k!==r.k||h.note!==r.note)archive(r)})};
 function subHist(){subCand();subHz();if(histSub||!db||!canAdmin())return;histSub=true;
- db.collection('hist').onSnapshot(s=>{histErr=false;hist=s.docs.map(x=>clean(x.data()));backfill();refresh()},()=>{histErr=true;refresh()})}
-async function put(r){evAdd(r);if(r.k==='fini'||r.k==='annule')archive(r);badge();if(!db)return persistLocal();try{await db.doc('reqs/'+r.id).set(clean(r))}catch(e){dbErr(e)}}
+ L_(db.collection('hist'),s=>{histErr=false;hist=s.docs.map(x=>clean(x.data()));backfill();refresh()},()=>{histErr=true;refresh()})}
+const CLK=['k','note','avis','gar','waT','waN','ev','annT','cu','ck'],ARK=['rap','ph','trk','ev'];
+const pick=(r,K)=>{const o={};K.forEach(k=>{if(r[k]!==undefined)o[k]=r[k]});return clean(o)};
+async function put(r,isNew){evAdd(r);if(r.k==='fini'||r.k==='annule')archive(r);badge();if(!db)return persistLocal();
+ try{const ref=db.doc('reqs/'+r.id);if(isNew||me.owner||!fbMode)await ref.set(clean(r));else if((r.au||[]).includes(me.id)&&!(r.uid===me.id||(r.cu||[]).includes(me.id)))await ref.update(pick(r,ARK));else await ref.update(pick(r,CLK))}catch(e){dbErr(e)}}
 const HZV=['Abidjan – Abobo','Abidjan – Adjamé','Abidjan – Attécoubé','Abidjan – Cocody','Abidjan – Koumassi','Abidjan – Marcory','Abidjan – Plateau','Abidjan – Port-Bouët','Abidjan – Treichville','Abidjan – Yopougon','Bingerville','Anyama','Songon','Assinie','Adiaké','Aboisso','Autre ville'];
 let hzs=ld('ad_hz',[]),hzSub=false;
 async function putHz(h){const i=hzs.findIndex(x=>x.id===h.id);if(i>=0)hzs[i]=h;else hzs.push(h);if(!db)return sv('ad_hz',hzs);try{await db.doc('hz/'+h.id).set(clean(h))}catch(e){dbErr(e)}}
 async function delHz(id){hzs=hzs.filter(x=>x.id!==id);if(!db)return sv('ad_hz',hzs);try{await db.doc('hz/'+id).delete()}catch(e){dbErr(e)}}
-function subHz(){if(hzSub||!db||!canAdmin())return;hzSub=true;db.collection('hz').onSnapshot(s=>{hzs=s.docs.map(x=>clean(x.data()));refresh()},()=>{hzSub=false})}
+function subHz(){if(hzSub||!db||!canAdmin())return;hzSub=true;L_(db.collection('hz'),s=>{hzs=s.docs.map(x=>clean(x.data()));refresh()},()=>{hzSub=false})}
 function hzForm(sid){const s=sid&&svc(sid),cl=client||{};
  return `<form id="hzf"><h2>Vous êtes hors de notre zone</h2><p>Pour l'instant, AlloDépann intervient seulement à <b>Grand-Bassam, de Modeste à Bonoua</b>. Nous ne pouvons pas encore envoyer d'artisan chez vous.</p>
  <p class="meta">Laissez-nous votre besoin : nous comptons les demandes pour savoir où ouvrir ensuite, et nous vous prévenons dès que nous arrivons chez vous.</p>
@@ -232,15 +236,22 @@ function hzForm(sid){const s=sid&&svc(sid),cl=client||{};
 let cands=ld('ad_cand',[]),candSub=false,cfil='new',avis=ld('ad_avis',[]),avisSub=false;
 async function putAvis(a){const i=avis.findIndex(x=>x.id===a.id);if(i>=0)avis[i]=a;else avis.push(a);if(!db)return sv('ad_avis',avis);try{await db.doc('avis/'+a.id).set(clean(a))}catch(e){dbErr(e)}}
 async function delAvis(id){avis=avis.filter(x=>x.id!==id);if(!db)return sv('ad_avis',avis);try{await db.doc('avis/'+id).delete()}catch(e){dbErr(e)}}
-function subAvis(){if(avisSub||!db)return;avisSub=true;db.collection('avis').onSnapshot(s=>{avis=s.docs.map(x=>clean(x.data()));sv('ad_avis',avis.filter(a=>a.pub));refresh()},()=>{avisSub=false})}
+function subAvis(){if(avisSub||!db)return;avisSub=true;L_(fbMode&&!me.owner?db.collection('avis').where('pub','==',true):db.collection('avis'),s=>{avis=s.docs.map(x=>clean(x.data()));sv('ad_avis',avis.filter(a=>a.pub));refresh()},()=>{avisSub=false})}
 async function putCand(c){const i=cands.findIndex(x=>x.id===c.id);if(i>=0)cands[i]=c;else cands.push(c);if(!db)return sv('ad_cand',cands);try{await db.doc('cand/'+c.id).set(clean(c))}catch(e){dbErr(e)}}
 async function delCand(id){cands=cands.filter(x=>x.id!==id);if(!db)return sv('ad_cand',cands);try{await db.doc('cand/'+id).delete()}catch(e){dbErr(e)}}
-function subCand(){if(candSub||!db||!canAdmin())return;candSub=true;db.collection('cand').onSnapshot(s=>{cands=s.docs.map(x=>clean(x.data())).sort((a,b)=>b.t-a.t);refresh()},()=>{candSub=false})}
+function subCand(){if(candSub||!db||!canAdmin())return;candSub=true;L_(db.collection('cand'),s=>{cands=s.docs.map(x=>clean(x.data())).sort((a,b)=>b.t-a.t);refresh()},()=>{candSub=false})}
 async function del(id){badge();if(!db)return persistLocal();try{await db.doc('reqs/'+id).delete()}catch(e){dbErr(e)}}
-async function putTeam(a){if(!db)return persistLocal();try{await db.doc('team/'+a.id).set(clean(a))}catch(e){dbErr(e)}}
-async function delTeam(a){if(!db)return persistLocal();try{await db.doc('team/'+a.id).delete()}catch(e){dbErr(e)}}
+async function putTeam(a){if(!db)return persistLocal();try{const{code,_old,_mig,...rest}=a,data=clean(rest);
+  if(fbMode&&code&&codes[a.id]!==code){for(const[c,aid]of Object.entries(accIds))if(aid===a.id&&c!==code)await db.doc('acc/'+c).delete().catch(()=>{});await db.doc('acc/'+code).set({aid:a.id});codes[a.id]=code;accIds[code]=a.id;data.uids=[];delete data.lc;a.uids=[]}
+  if(!fbMode&&code)data.code=code;
+  await db.doc('team/'+a.id).set(data)}catch(e){dbErr(e)}}
+let accIds={};const applyCodes=()=>{team.forEach(a=>{if(codes[a.id])a.code=codes[a.id];else if(fbMode)a.code=''})};
+const migSet=new Set();
+function migrateCodes(){if(!fbMode||!me.owner||!teamOk||!accOk)return;team.filter(a=>!codes[a.id]&&!migSet.has(a.id)).forEach(a=>{migSet.add(a.id);a.code=newCode();putTeam(a)})}
+function auSync(){if(!fbMode||!me.owner||!teamOk)return;reqs.forEach(r=>{if(!r.art)return;const a=team.find(x=>x.id===r.art.id);if(!a)return;const want=(a.uids||[]).slice().sort(),cur=(r.au||[]).slice().sort();if(JSON.stringify(want)!==JSON.stringify(cur)){r.au=want;db.doc('reqs/'+r.id).update({au:want}).catch(()=>{})}})}
+async function delTeam(a){if(!db)return persistLocal();try{if(fbMode)for(const[c,aid]of Object.entries(accIds))if(aid===a.id)await db.doc('acc/'+c).delete().catch(()=>{});await db.doc('team/'+a.id).delete()}catch(e){dbErr(e)}}
 async function putCfg(){if(!db)return persistLocal();try{await db.doc('cfg/main').set(clean(cfg))}catch(e){dbErr(e)}}
-const mineF=r=>!db||(me.id&&r.uid===me.id)||mine.includes(r.id);
+const mineF=r=>!db||(me.id&&(r.uid===me.id||(r.cu||[]).includes(me.id)))||mine.includes(r.id);
 const canAdmin=()=>!db||me.owner;
 const busy=()=>document.getElementById('modal').classList.contains('on')||view==='service'||!!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('form'));
 function refresh(){badge();if(busy())pending=true;else render();stepCheck();dispatchAll()}
@@ -541,7 +552,7 @@ function reqList(){
  else body=`<div class="tip">Vous avez refusé le devis. Notre équipe vous recontacte pour vous proposer une autre solution.</div>`;
  return `<div class="card"><div class="row"><b>${s.n}</b><span class="badge ${bcls(r.k)}">${LBL(r.k,r.s)}</span></div>
  <div class="meta">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div><div class="meta">${esc(r.q)} · ${esc(r.when)}${r.geo?' · 📍 position partagée':''}</div>${steps(r)}${phStrip(r,false)}${body}</div>`}).join('')
- :'<p class="empty">Aucune demande en cours.<br>Choisissez un service sur l\'accueil.</p>'}${nh?`<button class="btn alt" data-go="hist">Voir mon historique (${nh})</button>`:''}</div>`}
+ :'<p class="empty">Aucune demande en cours.<br>Choisissez un service sur l\'accueil.</p>'}${fbMode&&!myCode()?'<button class="btn alt" data-rcv="1">🔑 Retrouver mes demandes (autre téléphone)</button>':''}${nh?`<button class="btn alt" data-go="hist">Voir mon historique (${nh})</button>`:''}</div>`}
 
 /* ---------- Historique du client : demandes terminées ou annulées, gardées sur le téléphone ---------- */
 function myHist(){const o=ld('ad_myhist',{});let ch=false;
@@ -550,7 +561,7 @@ function myHist(){const o=ld('ad_myhist',{});let ch=false;
 function histC(){const L=myHist(),dd=t=>t?new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'';
  return `<div class="wrap"><div class="ph"><h2 style="margin:0">AlloDépann</h2><p class="meta" style="margin:2px 0 10px">Historique de mes demandes${client&&client.n?' · '+esc(client.n):''}${CT()?' · Contact '+esc(CT().split('/').map(x=>x.trim()).join(' ou ')):''} · imprimé le ${dd(Date.now())}</p></div>
  <button class="card noprint" data-avapp="1" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;margin-top:0"><span style="font-size:26px">💬</span><span><b>Donnez votre avis sur AlloDépann</b><br><span class="meta">Vos remarques et vos idées nous aident à nous améliorer.</span></span></button>
- ${PAR().on&&client&&client.n&&client.t&&parrCode(client.n,client.t)?(()=>{const c=parrCode(client.n,client.t),P=PAR(),msg='Je te recommande AlloDépann pour trouver un artisan fiable à Grand-Bassam. Avec mon code '+c+', tu as '+fmt(P.ami)+' de réduction sur ta première demande : '+location.origin+location.pathname;return `<div class="card noprint" style="border-color:var(--ok)"><b>🎁 Parrainez vos proches</b><p class="meta" style="margin:4px 0">Votre code : <b style="font-size:18px;letter-spacing:.08em;color:var(--ink)">${c}</b><br>Votre ami a ${fmt(P.ami)} de réduction sur sa première demande. Quand elle est terminée, vous gagnez ${fmt(P.parrain)} sur votre prochaine demande.</p><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Partager sur WhatsApp</a></div>`})():''}
+ ${codeCard()}${PAR().on&&client&&client.n&&client.t&&parrCode(client.n,client.t)?(()=>{const c=parrCode(client.n,client.t),P=PAR(),msg='Je te recommande AlloDépann pour trouver un artisan fiable à Grand-Bassam. Avec mon code '+c+', tu as '+fmt(P.ami)+' de réduction sur ta première demande : '+location.origin+location.pathname;return `<div class="card noprint" style="border-color:var(--ok)"><b>🎁 Parrainez vos proches</b><p class="meta" style="margin:4px 0">Votre code : <b style="font-size:18px;letter-spacing:.08em;color:var(--ink)">${c}</b><br>Votre ami a ${fmt(P.ami)} de réduction sur sa première demande. Quand elle est terminée, vous gagnez ${fmt(P.parrain)} sur votre prochaine demande.</p><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Partager sur WhatsApp</a></div>`})():''}
  <h2 style="margin:6px 0 4px" class="noprint">Mon historique</h2><p class="meta noprint" style="margin:0 0 6px">Vos demandes terminées ou annulées. Vous pouvez les imprimer ou les enregistrer en PDF.</p>
  ${L.length?`<button class="btn or noprint" data-hprint="">Imprimer tout l'historique</button>`+L.map(r=>{const s=svc(r.s)||{n:r.s},ok=r.k==='fini';
   return `<div class="card hc" data-hid="${r.id}"><div class="row"><b>${esc(s.n)}</b><span class="badge ${ok?'':'r'}">${ok?'Terminée':'Annulée'}</span></div>
@@ -623,7 +634,7 @@ function histView(){
  const L=hList(),ok=L.filter(h=>h.k==='fini'),ko=L.filter(h=>h.k==='annule'),ca=ok.reduce((x,h)=>x+hTot(h),0),com=ok.reduce((x,h)=>x+(h.fin?h.fin.com:0),0),nt=ok.filter(h=>h.note),nm=nt.length?(nt.reduce((x,h)=>x+h.note,0)/nt.length).toFixed(1).replace('.',','):'–';
  const box=(l,v)=>`<div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">${l}</div><b style="font-size:17px;white-space:nowrap">${v}</b></div>`;
  const C=[['','x'],['Dem.',g=>g.n],['Fin.',g=>g.ok],['Ann.',g=>g.ko]],F=s=>g=>fmt(g[s]);
- return `<div class="wrap" style="padding-top:4px">${histErr?'<div class="tip" style="margin-bottom:10px">L\'historique en ligne n\'est pas lisible depuis ce téléphone. Seules les demandes encore dans la liste sont comptées. Voir Réglages › Historique réservé au gérant.</div>':''}
+ return `<div class="wrap" style="padding-top:4px">${histErr?'<div class="tip" style="margin-bottom:10px">L\'historique en ligne n\'est pas lisible depuis ce téléphone. Seules les demandes encore dans la liste sont comptées. Vérifiez dans Réglages › Sécurité que les règles sont publiées.</div>':''}
  <div class="chips" style="margin-top:0">${[['all','Tout'],['month','Ce mois'],['30','30 jours'],['year','Cette année']].map(([k,l])=>`<button class="chip${hper===k?' on':''}" data-hper="${k}">${l}</button>`).join('')}</div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${box('Terminées',ok.length)}${box('Annulées',ko.length)}${box('Chiffre d\'affaires client',fmt(ca))}${box('Commissions',fmt(com))}${box('Panier moyen',ok.length?fmt(Math.round(ca/ok.length)):'–')}${box('Note moyenne',nm+(nt.length?' ★':''))}</div>
  <button class="btn or" data-hcsv>Exporter pour Excel (CSV)</button>${navigator.canShare?'<button class="btn alt" data-hshare>Partager le fichier (WhatsApp, e-mail…)</button>':''}
@@ -654,6 +665,20 @@ function payLine(r){if(!r.fin)return'';const c=r.payC,a=r.payA;
  <div class="row" style="margin-top:6px"><span>AlloDépann → artisan</span>${a?`<span style="color:var(--ok);font-weight:600">✓ ${fmt(a.m)} · ${esc(a.mode)} · ${dC(a.t)}</span>`:c?`<button class="chip" data-paya="${r.id}">Artisan payé ${fmt(r.fin.art)}</button>`:'<span class="meta">après paiement du client</span>'}</div>${c||a?`<button class="chip" style="margin-top:6px;font-size:12px" data-payx="${r.id}">Corriger un paiement</button>`:''}</div>`}
 function payForm(id,f,amt,title,n){return `<form id="pyf" data-id="${id}" data-f="${f}" data-n="${n||''}"><h2>${title}</h2><label class="l">Moyen de paiement</label><div class="chips" style="margin-top:4px">${PM.map((x,i)=>`<label class="chip" style="cursor:pointer"><input type="radio" name="pym" value="${x}"${i?'':' checked'} style="margin:0 6px 0 0;vertical-align:-2px">${x}</label>`).join('')}</div>
  <label class="l" for="pya">Montant (FCFA)</label><input type="number" id="pya" value="${amt}" ${n?'readonly':''}><label class="l" for="pyr">Référence de la transaction (facultatif)</label><input type="text" id="pyr" placeholder="Ex. : ID Wave"><button class="btn or" type="submit">Enregistrer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`}
+/* ---------- Code client : retrouver ses demandes sur un autre téléphone ---------- */
+async function ensureCk(ct){let ck=ld('ad_ck','');if(ck)return ck;const code=String(100000+Math.floor(Math.random()*900000));ck=telK(ct)+'_'+code;
+ const mineOld=reqs.filter(r=>r.uid===me.id&&!r.ck);await db.doc('cli/'+ck).set({uids:[me.id],rids:mineOld.map(r=>r.id),t:Date.now()});sv('ad_ck',ck);
+ mineOld.forEach(r=>{r.ck=ck;r.cu=[...new Set([...(r.cu||[]),me.id])];db.doc('reqs/'+r.id).update({ck,cu:r.cu}).catch(()=>{})});return ck}
+const myCode=()=>{const ck=ld('ad_ck','');return ck?{code:ck.split('_')[1],ph:ck.split('_')[0]}:null};
+function codeCard(){if(!fbMode)return'';const c=myCode();
+ return c?`<div class="card noprint"><div class="row"><b>🔑 Mon code client</b><b style="font-size:18px;letter-spacing:.12em">${c.code}</b></div><p class="meta" style="margin:4px 0">Avec votre numéro (${esc(c.ph)}) et ce code, vous retrouvez vos demandes sur un autre téléphone. Ne le donnez qu'à AlloDépann.</p><div class="acts"><a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Mon code client AlloDépann : '+c.code+' (numéro '+c.ph+'). À garder pour retrouver mes demandes.')}">M'envoyer le code sur WhatsApp</a><button class="chip" data-rcv="1">Ajouter un autre code</button></div></div>`
+ :`<button class="btn alt noprint" data-rcv="1">🔑 Retrouver mes demandes (autre téléphone)</button>`}
+function recForm(){return `<form id="rcf"><h2>Retrouver mes demandes</h2><p class="meta">Indiquez le numéro utilisé pour vos demandes et votre code client à 6 chiffres. Code perdu ? Appelez AlloDépann${CT()?' au '+telA(CT()):''}.</p>
+ <label class="l" for="rcp">Numéro de téléphone</label><input type="tel" id="rcp" required placeholder="07 …"><label class="l" for="rcc">Code client</label><input type="text" id="rcc" inputmode="numeric" maxlength="6" required placeholder="6 chiffres">
+ <button class="btn or" type="submit">Retrouver</button><button type="button" class="btn alt" data-x>Annuler</button></form>`}
+async function recover(ph,code){const ck=telK(ph)+'_'+code.replace(/\D/g,'');try{const ref=db.doc('cli/'+ck),s=await ref.get();if(!s.exists)return toast('Numéro ou code incorrect');
+ await ref.update({uids:firebase.firestore.FieldValue.arrayUnion(me.id)});let n=0;for(const id of (s.data().rids||[])){try{await db.doc('reqs/'+id).update({cu:firebase.firestore.FieldValue.arrayUnion(me.id)});n++}catch(x){}}
+ if(!ld('ad_ck',''))sv('ad_ck',ck);close();attach(db);go('hist');toast(n?n+' demande'+(n>1?'s':'')+' retrouvée'+(n>1?'s':''):'Code reconnu')}catch(x){toast(/permission/.test(x.code||'')?'Numéro ou code incorrect':'Connexion impossible, réessayez')}}
 /* ---------- Codes promo et parrainage ---------- */
 const parrCode=(n,ph)=>{const a=NOA(prenom(n||'')).replace(/[^a-z]/g,'').toUpperCase().slice(0,6),b=telK(ph).slice(-4);return a.length>=2&&b.length===4?a+b:''};
 const PRM=()=>cfg.promos||[],PAR=()=>({on:true,ami:1000,parrain:1000,...(cfg.parr||{})});
@@ -693,7 +718,7 @@ function cliView(){let L=[...cliMap().values()];const q=NOA(cq);if(q)L=L.filter(
  ${L.slice(0,80).map(c=>`<button class="card" data-cli="${c.k}" style="display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer"><div class="row"><b>${esc(c.n)}${c.fin>=3?' <span class="badge" style="background:light-dark(#dcfce7,#14351f);color:var(--ok)">Fidèle</span>':''}${c.ann>=2?' <span class="badge r">'+c.ann+' annulations</span>':''}</b><b>${fmt(c.ca)}</b></div><div class="meta" style="font-size:13px">${esc(c.ct)} · ${c.L.length} demande${c.L.length>1?'s':''} · ${c.fin} terminée${c.fin>1?'s':''} · dernière le ${dC(c.last)}</div></button>`).join('')||'<p class="empty">Aucun client.</p>'}</div>`}
 function cliSheet(k){const c=cliMap().get(k);if(!c)return;const nt=c.L.filter(r=>r.note),av=c.L.filter(r=>r.avis&&(r.avis.txt||(r.avis.tags||[]).length)),sv=new Map();c.L.forEach(r=>sv.set(r.s,(sv.get(r.s)||0)+1));
  const st=r=>r.k==='fini'?'Terminée':r.k==='annule'?'Annulée':LBL(r.k,r.s);
- modal(`<h2>${esc(c.n)}${c.fin>=3?' <span class="badge" style="background:light-dark(#dcfce7,#14351f);color:var(--ok)">Fidèle</span>':''}</h2><p class="meta" style="margin:0">${telA(c.ct)} · ${[...c.qs].map(esc).join(', ')}</p>
+ modal(`<h2>${esc(c.n)}${c.fin>=3?' <span class="badge" style="background:light-dark(#dcfce7,#14351f);color:var(--ok)">Fidèle</span>':''}</h2><p class="meta" style="margin:0">${telA(c.ct)} · ${[...c.qs].map(esc).join(', ')}${(()=>{const k=c.L.map(r=>r.ck).find(Boolean);return k?' · 🔑 code client <b style="letter-spacing:.08em">'+esc(k.split('_')[1])+'</b>':''})()}</p>
  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px;text-align:center"><div class="sum" style="padding:8px"><b>${c.L.length}</b><div class="meta" style="font-size:11px">demandes</div></div><div class="sum" style="padding:8px"><b>${fmt(c.ca)}</b><div class="meta" style="font-size:11px">dépensé</div></div><div class="sum" style="padding:8px"><b>${nt.length?(nt.reduce((a,r)=>a+r.note,0)/nt.length).toFixed(1).replace('.',',')+' ★':'–'}</b><div class="meta" style="font-size:11px">notes données</div></div></div>
  <p class="meta" style="margin:8px 0 0">Services : ${[...sv.entries()].sort((a,b)=>b[1]-a[1]).map(([s,n])=>esc(svc(s)?svc(s).n:s)+(n>1?' ×'+n:'')).join(', ')}${c.ann?` · <span style="color:var(--red)">${c.ann} annulation${c.ann>1?'s':''}</span>`:''}</p>
  <h3 style="margin:14px 0 4px">Ses demandes</h3>${c.L.sort((a,b)=>b.t-a.t).map(r=>`<div style="border-top:1px solid var(--line);padding:6px 0;font-size:14px"><div class="row"><span><b>${esc(svc(r.s)?svc(r.s).n:r.s)}</b> · ${dC(r.t)}</span><span class="meta">${st(r)}</span></div><div class="meta" style="font-size:13px">${esc(r.pb||'')}${r.art?' · '+esc(r.art.n):''}${r.k==='fini'?' · '+fmt(r.fin?r.fin.total:tot(r)):''}${r.note?' · '+r.note+' ★':''}${r.payC?' · payé':r.k==='fini'&&r.fin?' · <span style="color:var(--or)">non payé</span>':''}${r.motif?' · '+esc(r.motif):''}${r.gar?' · garantie':''}</div></div>`).join('')}
@@ -820,8 +845,8 @@ const artS=a=>a.ss&&a.ss.length?a.ss:[a.s];
 const artLbl=a=>artS(a).map(id=>svc(id)?svc(id).n:id).join(', ');
 const svcBoxes=(sel,idp)=>`<div class="svcb">${FAM.map(([t,ids])=>`<div class="meta" style="margin:8px 0 2px;font-size:13px">${t}</div>${ids.map(id=>`<label><input type="checkbox" name="${idp}" value="${id}"${sel.includes(id)?' checked':''}> ${svc(id).n}</label>`).join('')}`).join('')}</div>`;
 const readBoxes=(form,idp)=>[...form.querySelectorAll('input[name="'+idp+'"]:checked')].map(x=>x.value);
-const newCode=()=>{let c;do{c=String(1000+Math.floor(Math.random()*9000))}while(c===String(CONF.adminCode)||team.some(a=>a.code===c));return c};
-function fixCodes(){team.filter(a=>!a.code).forEach(a=>{a.code=newCode();putTeam(a)})}
+const newCode=()=>{let c;do{c=String(fbMode?100000+Math.floor(Math.random()*900000):1000+Math.floor(Math.random()*9000))}while(accIds[c]||team.some(a=>a.code===c));return c};
+function fixCodes(){if(fbMode)return migrateCodes();team.filter(a=>!a.code).forEach(a=>{a.code=newCode();putTeam(a)})}
 function hzView(){const L=hzs.filter(RL).sort((a,b)=>b.t-a.t),g=(k,lab)=>{const m=new Map();L.forEach(h=>{const x=k(h);if(x)m.set(x,(m.get(x)||0)+1)});return[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([x,n])=>`<div class="row" style="font-size:14px;padding:2px 0"><span>${esc(lab(x))}</span><b>${n}</b></div>`).join('')};
  return `<div class="tip" style="margin-top:10px">Personnes hors de la zone Grand-Bassam – Modeste – Bonoua. Elles ne reçoivent pas d'artisan : servez-vous-en pour choisir la prochaine zone et pour les prévenir le jour où vous y arrivez.</div>
  ${L.length?`<div class="card"><b>Par commune</b>${g(h=>h.ville,x=>x)}</div><div class="card"><b>Par besoin</b>${g(h=>h.s,x=>svc(x)?svc(x).n:x)}</div><button class="btn alt" data-hzcsv>Exporter pour Excel (CSV)</button>`+L.map(h=>`<div class="card"${h.ok?' style="opacity:.6"':''}><div class="row"><b>${esc(h.ville)}${h.q?' · '+esc(h.q):''}</b><span class="meta" style="font-size:13px">${new Date(h.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span></div><div style="margin-top:4px">${esc(svc(h.s)?svc(h.s).n:h.s)}${h.d?' – '+esc(h.d):''}</div><p class="meta" style="margin:4px 0 0">${esc(h.cn||'Sans nom')}${h.ct?' · '+telA(h.ct):' · pas de téléphone'}</p><div class="acts"><button class="chip${h.ok?' on':''}" data-hzok="${h.id}">${h.ok?'✓ Recontacté':'Marquer recontacté'}</button><button class="chip" style="color:var(--red)" data-hzdel="${h.id}">Supprimer</button></div></div>`).join(''):'<p class="empty">Aucune demande hors zone pour l\'instant.</p>'}`}
@@ -852,27 +877,13 @@ function cfgView(){
  <div class="row" style="margin-top:8px"><label for="c_min">Commission minimum</label><span style="display:flex;align-items:center;gap:6px"><input type="number" id="c_min" min="0" step="500" value="${cfg.min}" style="width:100px"> FCFA</span></div>
  <div class="row" style="margin-top:8px"><label for="c_gar">Garantie après travaux</label><span style="display:flex;align-items:center;gap:6px"><input type="number" id="c_gar" min="0" max="365" step="1" value="${cfg.gar??15}" style="width:100px"> jours</span></div>
  <p class="meta" style="margin-top:12px">La commission est payée par l'artisan, sur sa main-d'œuvre et sur le matériel : le client ne la voit pas et ne paie rien en plus.</p></div>
- <button class="btn or" type="submit">Enregistrer</button><button type="button" class="btn alt" data-cfgreset>Revenir aux valeurs conseillées</button></form>${promoCfg()}${fbMode?notifCfg()+histLock():''}`}
-const admIds=()=>[...new Set([...(cfg.adm||[]),me.id].filter(Boolean))];
-const rulesTxt=()=>`rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Historique : tout le monde peut l'alimenter, seul le gérant le lit
-    match /hist/{id} {
-      allow create, update: if request.auth != null;
-      allow read, delete: if request.auth != null && request.auth.uid in [${admIds().map(x=>"'"+x+"'").join(', ')}];
-    }
-    match /{col}/{doc} {
-      allow read, write: if request.auth != null && col != 'hist';
-    }
-  }
-}`;
-function histLock(){return `<div class="wrap" style="padding-top:0"><div class="card"><h3>Historique réservé au gérant</h3>
- <p class="meta">L'onglet Historique n'apparaît que dans Gestion. Pour que la base de données refuse aussi la lecture à tout autre téléphone, copiez ces règles dans Firebase › Firestore Database › Règles, puis « Publier ».</p>
- <p class="meta" style="margin:6px 0">Téléphones gérant autorisés : <b>${admIds().length}</b>${histErr?'<br><span style="color:var(--red)">Ce téléphone n\'est pas encore autorisé : publiez les règles ci-dessous.</span>':''}</p>
- <textarea readonly id="c_rules" style="font-family:monospace;font-size:11px;min-height:190px">${esc(rulesTxt())}</textarea>
- <button type="button" class="btn alt" data-rcopy>Copier les règles</button>
- <p class="meta">Un nouveau téléphone gérant (ou l'application réinstallée) a un nouvel identifiant : ouvrez Gestion dessus, puis recopiez et republiez les règles.</p></div></div>`}
+ <button class="btn or" type="submit">Enregistrer</button><button type="button" class="btn alt" data-cfgreset>Revenir aux valeurs conseillées</button></form>${promoCfg()}${fbMode?notifCfg()+secCard():''}`}
+const RULES="rules_version = '2';\n// Règles AlloDépann (version 58) — à coller dans Firebase › Firestore Database › Règles, puis « Publier ».\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    function signed() { return request.auth != null; }\n    function uid() { return request.auth.uid; }\n    // Comptes gérant (connexion e-mail + mot de passe)\n    function isAdm() { return signed() && request.auth.token.email in ['oueleijm@gmail.com', 'kablanhonore48@gmail.com']; }\n    function chg() { return request.resource.data.diff(resource.data).affectedKeys(); }\n    function cliDoc(ck) { return /databases/$(database)/documents/cli/$(ck); }\n    function isCli(ck) { return ck is string && ck != '' && exists(cliDoc(ck)) && uid() in get(cliDoc(ck)).data.uids; }\n    function teamDoc(aid) { return /databases/$(database)/documents/team/$(aid); }\n    function isArtOf(aid) { return aid is string && exists(teamDoc(aid)) && uid() in get(teamDoc(aid)).data.get('uids', []); }\n    function owns(d) { return d.get('uid', '') == uid() || uid() in d.get('cu', []); }\n\n    // Réglages : lisibles par tous, modifiables par le gérant\n    match /cfg/{id} {\n      allow read: if true;\n      allow write: if isAdm();\n    }\n\n    // Demandes\n    match /reqs/{id} {\n      allow list: if isAdm() || (signed() && (resource.data.uid == uid() || uid() in resource.data.cu || uid() in resource.data.au));\n      allow get: if isAdm() || (signed() && (owns(resource.data) || uid() in resource.data.get('au', []) || isCli(resource.data.get('ck', ''))));\n      allow create: if signed() && request.resource.data.uid == uid() && request.resource.data.k == 'acc'\n        && request.resource.data.get('cu', [uid()]) == [uid()]\n        && !('fin' in request.resource.data) && !('art' in request.resource.data) && !('payC' in request.resource.data);\n      allow update: if isAdm()\n        // le client : valider ou refuser le devis, annuler avant l'envoi d'un artisan, terminer, noter, garantie\n        || (signed() && owns(resource.data)\n            && chg().hasOnly(['k', 'note', 'avis', 'gar', 'waT', 'waN', 'ev', 'annT', 'cu', 'ck'])\n            && (!('k' in chg())\n                || (request.resource.data.k == 'annule' && resource.data.k == 'acc')\n                || (request.resource.data.k in ['travaux', 'refus'] && resource.data.k == 'devis')\n                || (request.resource.data.k == 'fini' && resource.data.k == 'travaux')))\n        // un nouveau téléphone du client (numéro + code client)\n        || (signed() && isCli(resource.data.get('ck', '')) && chg().hasOnly(['cu']))\n        // l'artisan de la mission : constat, photos, « en route / arrivé »\n        || (signed() && uid() in resource.data.get('au', []) && chg().hasOnly(['rap', 'ph', 'trk', 'ev']));\n      allow delete: if isAdm();\n    }\n\n    // Historique : alimenté par le client de la demande ou le gérant, lu par le gérant seulement\n    match /hist/{id} {\n      allow read, delete: if isAdm();\n      allow create, update: if isAdm() || (signed() && owns(request.resource.data));\n    }\n\n    // Artisans : le gérant voit tout, chaque artisan voit sa propre fiche\n    match /team/{id} {\n      allow read: if isAdm() || (signed() && uid() in resource.data.get('uids', []));\n      allow create, delete: if isAdm();\n      allow update: if isAdm()\n        // connexion d'un artisan avec son code\n        || (signed() && chg().hasOnly(['uids', 'lc']) && request.resource.data.lc is string\n            && exists(/databases/$(database)/documents/acc/$(request.resource.data.lc))\n            && get(/databases/$(database)/documents/acc/$(request.resource.data.lc)).data.aid == id\n            && uid() in request.resource.data.uids && request.resource.data.uids.size() <= 10)\n        // l'artisan change sa disponibilité\n        || (signed() && uid() in resource.data.get('uids', []) && chg().hasOnly(['dispo']));\n    }\n\n    // Codes d'accès des artisans : lisibles seulement en connaissant le code\n    match /acc/{code} {\n      allow get: if signed();\n      allow list, write: if isAdm();\n    }\n\n    // Notifications des artisans\n    match /push/{aid} {\n      allow read, write: if isAdm() || isArtOf(aid);\n    }\n\n    // Codes clients (numéro + code à 6 chiffres)\n    match /cli/{ck} {\n      allow get: if signed();\n      allow list, delete: if isAdm();\n      allow create: if signed() && request.resource.data.uids == [uid()];\n      allow update: if isAdm()\n        || (signed() && uid() in resource.data.uids && chg().hasOnly(['rids']))\n        || (signed() && chg().hasOnly(['uids']) && request.resource.data.uids.hasAll(resource.data.uids)\n            && uid() in request.resource.data.uids && request.resource.data.uids.size() <= resource.data.uids.size() + 1\n            && request.resource.data.uids.size() <= 20);\n    }\n\n    // Candidatures d'artisans, demandes hors zone : envoyées par tous, lues par le gérant\n    match /cand/{id} {\n      allow create: if signed() && request.resource.data.st == 'new';\n      allow read, update, delete: if isAdm();\n    }\n    match /hz/{id} {\n      allow create: if signed();\n      allow read, update, delete: if isAdm();\n    }\n\n    // Avis : publiés sur l'accueil seulement si le gérant le décide\n    match /avis/{id} {\n      allow read: if resource.data.pub == true || isAdm();\n      allow create: if signed() && request.resource.data.get('pub', false) == false;\n      allow update, delete: if isAdm();\n    }\n  }\n}\n";
+function secCard(){return `<div class="wrap" style="padding-top:0"><div class="card"><h3>Sécurité de la base</h3>
+ <p class="meta">Connecté en gérant : <b>${esc((firebase.auth().currentUser||{}).email||'')}</b>. Comptes gérant autorisés : ${ADM().map(esc).join(', ')}.</p>
+ <p class="meta">Règles à coller dans Firebase › Firestore Database › Règles, puis « Publier » : chacun ne lit que ce qui le concerne (client, artisan, gérant).</p>
+ <textarea readonly id="c_rules" style="font-family:monospace;font-size:11px;min-height:190px">${esc(RULES)}</textarea>
+ <button type="button" class="btn alt" data-rcopy>Copier les règles</button><button type="button" class="btn alt" data-logout>Se déconnecter</button></div></div>`}
 function notifCfg(){const k=saKey();return `<div class="wrap" style="padding-top:0"><div class="card"><h3>Notifications des artisans</h3><p class="meta">Quand vous envoyez un artisan, son téléphone sonne. À régler une seule fois.</p>
  <label class="l" for="c_vap">1. Clé Web Push (Firebase › Paramètres du projet › Cloud Messaging › Certificats Web Push)</label><input type="text" id="c_vap" value="${esc(cfg.vapid||'')}" placeholder="BK…" autocomplete="off" spellcheck="false"><button type="button" class="btn alt" data-vapsave>Enregistrer la clé</button>
  <label class="l" for="sak">2. Clé du compte de service (Firebase › Paramètres du projet › Comptes de service › Générer une nouvelle clé privée)</label>
@@ -891,7 +902,7 @@ function gainsCard(me){const L=reqs.filter(r=>RL(r)&&r.art&&r.art.id===me.id&&r.
  <p class="meta" style="margin:8px 0 0">Commission AlloDépann retenue au total : ${fmt(S(L,r=>r.fin.com))}</p>${pr.length?`<div style="margin-top:8px">${pr.slice(0,5).map(r=>`<div class="row meta" style="font-size:13px;border-top:1px solid var(--line);padding-top:4px"><span>✓ Reçu le ${dC(r.payA.t)} · ${esc(r.payA.mode)} · ${esc(svc(r.s)?svc(r.s).n:'')}</span><b>${fmt(r.payA.m)}</b></div>`).join('')}</div>`:''}</div>`}
 function artV(){
  const me=team.find(a=>a.id===meArt);
- if(artLock&&!canAdmin()&&!me&&team.length)return `<div class="wrap"><h2 style="margin:6px 0 6px">Espace artisan</h2><p class="empty">Votre accès n'est plus valable.<br>Demandez un nouveau code au gérant.</p><button class="btn alt" data-artout>Quitter l'espace artisan</button></div>`;
+ if(artLock&&!canAdmin()&&!me&&(team.length||fbMode&&teamOk))return `<div class="wrap"><h2 style="margin:6px 0 6px">Espace artisan</h2><p class="empty">Votre accès n'est plus valable.<br>Entrez le nouveau code reçu par WhatsApp, ou demandez-le au gérant.</p><button class="btn or" data-gerant>Entrer mon code</button><button class="btn alt" data-artout>Quitter l'espace artisan</button></div>`;
  const sel=artLock&&!canAdmin()?(me?`<p style="margin:14px 0 0">Connecté : <b>${esc(me.n)}</b> · ${esc(artLbl(me))}</p>`:''):`<label class="l" for="who">Je suis</label><select id="who"><option value="">Choisir mon nom…</option>${team.map(a=>`<option value="${a.id}"${a.id===meArt?' selected':''}>${esc(a.n)} · ${esc(artLbl(a))}</option>`).join('')}</select>`;
  const out=artLock&&!canAdmin()?'<button class="btn alt" data-artout style="margin-top:24px">Quitter l\'espace artisan</button>':'';
  if(!team.length)return `<div class="wrap"><h2 style="margin:6px 0 6px">Espace artisan</h2><p class="empty">Aucun artisan enregistré.<br>Le gérant doit d'abord vous ajouter dans Gestion › Mes artisans.</p></div>`;
@@ -963,7 +974,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const t=e.target
   if(pcv){if(prmFind(pcv))promo={code:pcv,kind:'promo'};else if(PAR().on&&/^[A-Z]{2,6}\d{4}$/.test(pcv)){if(pcv===parrCode(cn,ct))return toast('C\'est votre propre code : donnez-le à vos amis !');promo={code:pcv,kind:'parr'}}else return toast('Code inconnu ou expiré : vérifiez-le, ou laissez la case vide')}
   client={n:cn,t:ct,q:draft.q,adr:draft.adr};sv('ad_client',client);
   const r={...(draft.want?{want:draft.want}:{}),...(promo?{promo}:{}),id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),s:cur,pb:draft.pb,desc:draft.desc,q:draft.q,adr:draft.adr,when:when(draft),photo:draft.photo||'',cn,ct,k:'acc',t:Date.now()};if(draft.geo)r.geo=draft.geo;
-  r.uid=me.id||null;if(testOn())r.test=true;reqs.push(r);mine.push(r.id);sv('ad_mine',mine);seen[r.id]='acc';sv('ad_seen',seen);put(r);draft={};
+  r.uid=me.id||null;if(me.id)r.cu=[me.id];if(testOn())r.test=true;if(fbMode&&db&&!me.owner){try{r.ck=await ensureCk(ct)}catch(x){}}reqs.push(r);mine.push(r.id);sv('ad_mine',mine);seen[r.id]='acc';sv('ad_seen',seen);await put(r,true);if(r.ck)db.doc('cli/'+r.ck).update({rids:firebase.firestore.FieldValue.arrayUnion(r.id)}).catch(()=>{});draft={};
   modal(`<h2>Demande acceptée</h2><p>Merci ${esc(cn)}. Notre équipe choisit l'artisan qui convient et vous appelle au <b>${esc(ct)}</b>.</p><p class="meta">${DIRECT.includes(r.s)?'Vous recevrez ensuite une offre de prix à valider.':'L\'artisan constate la panne, puis vous recevez le devis à valider. Les travaux ne commencent qu\'après votre accord.'}</p>${waAllo(r)?'<p class="meta" style="margin-bottom:0"><b>Pour être traité plus vite</b>, prévenez-nous aussi sur WhatsApp : le message est déjà prêt, il suffit de l\'envoyer.</p>'+waBtn(r):''}<button class="btn${waAllo(r)?' alt':''}" data-close-go="reqs">Suivre ma demande</button>`)}
  else if(t.id==='jf'){const ss=readBoxes(t,'js');if(!ss.length)return toast('Cochez au moins un métier');if(!v('#jq'))return toast('Choisissez votre quartier');
   const c={id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:v('#jn'),ph:v('#jp'),ss,q:v('#jq'),exp:v('#jx'),desc:v('#jd'),eq:readBoxes(t,'je'),dispo:readBoxes(t,'jv'),t:Date.now(),st:'new',uid:me.id||null};if(testOn())c.test=true;
@@ -973,7 +984,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const t=e.target
  else if(t.id==='af'){const r=R(t.dataset.id),D=DIRECT.includes(r.s),n=v('#an'),ph=v('#at');let a=team.find(x=>x.n.toLowerCase()===n.toLowerCase()&&x.ph.replace(/\D/g,'')===ph.replace(/\D/g,''));
   if(!a){a={id:'a'+Date.now().toString(36),n,ph,s:r.s,ss:[r.s],q:r.q,code:newCode()};team.push(a);putTeam(a)}
   let dv;if(D){dv=readDv();if(!dv.length)return toast('Ajoutez au moins une ligne avec un montant')}
-  r.art={id:a.id,n:a.n,ph:a.ph};r.visite=v('#av')||r.when;r.rap=null;r.fin=null;r.rev=(r.rev||0)+1;
+  r.art={id:a.id,n:a.n,ph:a.ph};r.au=(a.uids||[]).slice().sort();r.visite=v('#av')||r.when;r.rap=null;r.fin=null;r.rev=(r.rev||0)+1;
   if(D){const base=dv.reduce((x,l)=>x+l.a,0),com=Math.max(cfg.min,Math.ceil(base*cfg.mo[r.s]/100/100)*100);
    r.dvBase=dv.map(l=>({...l}));const cm=Math.min(base,com),sg=redSug(r,base),rd=Math.min(cm,sg.a||0);r.dv=rd?[...dv,{l:'Réduction ('+sg.lbl+')',a:-rd}]:dv;r.fin={mat:0,mo:base,dep:0,com:cm-rd,art:base-cm,total:base-rd};if(rd)r.red={a:rd,lbl:sg.lbl,kind:sg.kind,...(sg.par?{par:sg.par}:{})};else delete r.red;r.k='devis'}else{r.k='constat';r.dv=null}
   put(r);close();render();toast(D?'Offre envoyée au client':'Artisan envoyé : le client est informé');dispatch(r).then(n=>{if(n>0)toast(r.art.n+' est prévenu sur son téléphone ✓');else setTimeout(()=>notifyArt(r,n),400)})}
@@ -993,6 +1004,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const t=e.target
   if(f==='all'){const L=payAll().filter(r=>r.payC&&!r.payA&&r.art.id===t.dataset.id);L.forEach(r=>setPay(r.id,'payA',{...pay,m:r.fin.art}));const a=L[0].art;close();render();
    modal(`<h2>Paiement enregistré ✓</h2><p>${fmt(m)} payés à ${esc(a.n)} par ${esc(mode)}.</p><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${waNum(a.ph)}?text=${encodeURIComponent('Bonjour '+prenom(a.n)+', AlloDépann vous a payé '+fmt(m)+' par '+mode+(ref?' (réf. '+ref+')':'')+' pour :\n'+L.map(r=>'• '+(svc(r.s)?svc(r.s).n:r.s)+' chez '+prenom(r.cn)+' : '+fmt(r.fin.art)).join('\n')+'\nMerci pour votre travail !')}">Prévenir ${esc(prenom(a.n))} par WhatsApp</a><button class="btn alt" data-x>Fermer</button>`);return}
   setPay(t.dataset.id,f,pay);close();render();toast(f==='payC'?'Paiement du client enregistré':'Paiement de l\'artisan enregistré')}
+ else if(t.id==='rcf'){if(!db)return;const c=v('#rcc');if(!/^\d{6}$/.test(c))return toast('Le code client a 6 chiffres');recover(v('#rcp'),c)}
  else if(t.id==='hzf'){const h={id:'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),ville:v('#hzv'),q:v('#hzq'),s:v('#hzs'),d:v('#hzd'),ct:v('#hzt'),cn:v('#hzn'),t:Date.now(),uid:me.id||null};if(testOn())h.test=true;putHz(h);close();
   modal(`<h2>Merci&nbsp;!</h2><p>Votre besoin est noté. ${h.ct?'Nous vous prévenons au <b>'+esc(h.ct)+'</b> dès que AlloDépann arrive à '+esc(h.ville.replace('Abidjan – ',''))+'.':'Revenez nous voir : nous ouvrons de nouvelles zones bientôt.'}</p><button class="btn alt" data-x>Fermer</button>`)}
  else if(t.id==='avf'){const r=R(t.dataset.id);if(!r)return close();r.avis={tags:readBoxes(t,'avt'),txt:v('#avx'),t:Date.now()};put(r);close();render();toast('Merci pour votre avis');setTimeout(stepCheck,300)}
@@ -1122,8 +1134,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.hasAttribute('data-ptest')){const a=team.find(x=>x.id===t.dataset.ptest);t.disabled=true;pushTo(a.id,'Test AlloDépann','Les notifications fonctionnent ✓','test').then(n=>toast(n?'Notification envoyée à '+a.n:a.n+' n\'a pas activé les notifications')).catch(()=>toast('Échec : vérifiez la clé du compte de service')).finally(()=>t.disabled=false)}
  else if(t.hasAttribute('data-vapsave')){cfg.vapid=document.getElementById('c_vap').value.trim();putCfg();render();toast(cfg.vapid?'Clé Web Push enregistrée':'Clé Web Push retirée')}
  else if(t.hasAttribute('data-sadel')){sv('ad_sakey','');gTok=null;render();toast('Clé retirée de ce téléphone')}
- else if(t.hasAttribute('data-artout')){pushOff();artLock=false;meArt='';sv('ad_artlock','');sv('ad_meart','');go('home')}
- else if(t.hasAttribute('data-logout')){me.owner=false;sv('ad_admin','');go('home')}
+ else if(t.hasAttribute('data-artout')){pushOff();artLock=false;meArt='';sv('ad_artlock','');sv('ad_meart','');if(fbMode&&db)attach(db);go('home')}
+ else if(t.hasAttribute('data-logout')){if(fbMode)gerLogout();else{me.owner=false;go('home')}}
+ else if(d.gforgot){const em=(document.getElementById('gem')||{}).value||'';if(!em)return toast('Écrivez d\'abord votre e-mail');firebase.auth().sendPasswordResetEmail(em.trim()).then(()=>toast('E-mail envoyé : suivez le lien pour changer le mot de passe'),()=>toast('Envoi impossible : vérifiez l\'e-mail'))}
+ else if(d.rcv){modal(recForm())}
  else if(d.rap){rapForm(R(d.rap))}
  else if(d.mou){moulinette(R(d.mou))}
  else if(t.hasAttribute('data-addm')){document.getElementById('mr').insertAdjacentHTML('beforeend',matRow());upMat();calcM()}
@@ -1143,13 +1157,13 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.cancel&&R(d.cancel)&&R(d.cancel).k!=='acc'){const r=R(d.cancel);modal(`<h2>Annulation impossible</h2><p>Un artisan est déjà en route chez vous : cette demande ne peut plus être annulée.</p><p class="meta">Pour tout changement, appelez AlloDépann${CT()?' au '+telA(CT()):''}.</p><button class="btn" data-x>J'ai compris</button>`)}
  else if(d.cancel){modal(`<h2>Annuler cette demande&nbsp;?</h2><button class="btn" style="background:var(--red)" data-confirm="${d.cancel}">Oui, annuler</button><button class="btn alt" data-x>Non, garder</button>`)}
  else if(d.confirm){const r=R(d.confirm);if(!r)return close();modal(`<h2>Êtes-vous sûr d'annuler&nbsp;?</h2><p>Votre demande « ${esc(svc(r.s).n)} » sera annulée définitivement.</p><button class="btn" style="background:var(--red)" data-confirm2="${r.id}">Oui, je suis sûr</button><button class="btn alt" data-x>Non, garder ma demande</button>`)}
- else if(d.confirm2){reqs=reqs.filter(x=>x.id!==d.confirm2);del(d.confirm2);close();render();toast('Demande annulée')}
+ else if(d.confirm2){const r=R(d.confirm2);if(r){r.k='annule';r.annT=Date.now();put(r)}close();render();toast('Demande annulée')}
  else if(d.x!==undefined){close()}
  else if(d.n&&t.closest('[data-rate]')){const r=R(t.closest('[data-rate]').dataset.rate);if(!r)return toast('Cette demande n\'est plus modifiable');r.note=+d.n;put(r);render();modal(avisForm(r))}
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='57';
+const APP_V='58';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
@@ -1160,21 +1174,48 @@ setTimeout(ackCheck,300);setTimeout(checkUpd,2000);setInterval(checkUpd,5*60*100
 
 badge();render();
 function attach(d){
- db=d;dbState='loading';reqs=[];team=[];refresh();
+ db=d;unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];RS={};histSub=candSub=hzSub=avisSub=false;teamOk=accOk=false;dbState='loading';reqs=[];team=[];refresh();
  const tm=setTimeout(()=>{if(dbState==='loading'){dbState='slow';refresh()}},10000);
- const fail=()=>{clearTimeout(tm);dbState='err';refresh()};
- db.collection('reqs').onSnapshot(s=>{reqs=s.docs.map(x=>clean(x.data())).sort((a,b)=>a.t-b.t);if(!s.metadata.fromCache){clearTimeout(tm);dbState='live'}backfill();refresh()},fail);
- db.collection('team').onSnapshot(s=>{team=s.docs.map(x=>clean(x.data())).sort((a,b)=>String(a.n).localeCompare(String(b.n)));refresh()},fail);
- db.collection('push').onSnapshot(s=>{pushes={};s.docs.forEach(x=>pushes[x.id]=x.data());refresh();if(artLock&&meArt&&pushSt()==='on')pushReg()},()=>{});
- subAvis();db.doc('cfg/main').onSnapshot(s=>{if(s.exists){const c=clean(s.data());cfg={...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}}admReg();refresh()},fail);subHist()}
-function admReg(){if(!db||!me.owner||!me.id||(cfg.adm||[]).includes(me.id))return;cfg.adm=[...(cfg.adm||[]),me.id].slice(-6);db.doc('cfg/main').set({adm:cfg.adm},{merge:true}).catch(()=>{})}
+ const fail=e=>{clearTimeout(tm);console.warn('db',e);dbState='err';refresh()},ok=s=>{if(!s.metadata||!s.metadata.fromCache){clearTimeout(tm);dbState='live'}};
+ const setR=(k,s)=>{RS[k]=s.docs.map(x=>clean(x.data()));const m=new Map();Object.values(RS).forEach(L=>L.forEach(r=>m.set(r.id,{...(m.get(r.id)||{}),...r})));reqs=[...m.values()].sort((a,b)=>a.t-b.t)};
+ const setTeam=s=>{team=s.docs.map(x=>{const a=clean(x.data());if(a.code){a._old=a.code;delete a.code}return a}).sort((a,b)=>String(a.n).localeCompare(String(b.n)));teamOk=true;applyCodes()};
+ L_(db.doc('cfg/main'),s=>{if(s.exists){const c=clean(s.data());cfg={...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}}refresh()},fail);
+ if(!fbMode){
+  L_(db.collection('reqs'),s=>{setR('all',s);ok(s);backfill();refresh()},fail);
+  L_(db.collection('team'),s=>{team=s.docs.map(x=>clean(x.data())).sort((a,b)=>String(a.n).localeCompare(String(b.n)));refresh()},fail);
+  L_(db.collection('push'),s=>{pushes={};s.docs.forEach(x=>pushes[x.id]=x.data());refresh()});
+  subAvis();subHist();return}
+ if(me.owner){
+  L_(db.collection('reqs'),s=>{setR('all',s);ok(s);backfill();auSync();refresh()},fail);
+  L_(db.collection('team'),s=>{setTeam(s);migrateCodes();auSync();refresh()},fail);
+  L_(db.collection('acc'),s=>{codes={};accIds={};s.docs.forEach(x=>{const a=x.data().aid;accIds[x.id]=a;codes[a]=x.id});accOk=true;applyCodes();migrateCodes();refresh()});
+  L_(db.collection('push'),s=>{pushes={};s.docs.forEach(x=>pushes[x.id]=x.data());refresh()});
+  subAvis();subHist();return}
+ L_(db.collection('reqs').where('cu','array-contains',me.id),s=>{setR('cu',s);ok(s);refresh()},fail);
+ L_(db.collection('reqs').where('uid','==',me.id),s=>{setR('uid',s);ok(s);refresh()});
+ if(artLock&&meArt){
+  L_(db.collection('reqs').where('au','array-contains',me.id),s=>{setR('au',s);refresh()});
+  L_(db.collection('team').where('uids','array-contains',me.id),s=>{setTeam(s);refresh()});
+  L_(db.doc('push/'+meArt),s=>{pushes={};if(s.exists)pushes[meArt]=s.data();refresh();if(pushSt()==='on')pushReg()});}
+ subAvis()}
 const loadJs=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
-function askCode(){modal(`<form id="gc"><h2>Accès réservé</h2><p class="meta">Gérant ou artisan : entrez votre code d'accès.</p><label class="l" for="gcv">Code</label><input type="password" id="gcv" inputmode="numeric" autocomplete="off" required><button class="btn or" type="submit">Entrer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`);setTimeout(()=>{const i=document.getElementById('gcv');if(i)i.focus()},50)}
-document.addEventListener('submit',e=>{if(e.target.id!=='gc')return;const v=e.target.querySelector('#gcv').value.trim();
- if(CONF.adminCode&&v===String(CONF.adminCode)){me.owner=true;sv('ad_admin','1');subHist();admReg();close();go('admin');toast('Bienvenue dans l\'espace gérant');return}
- const a=team.find(x=>x.code&&x.code===v);
- if(a){artLock=true;meArt=a.id;sv('ad_artlock','1');sv('ad_meart',a.id);close();badge();go('art');toast('Bienvenue '+a.n);return}
- toast(team.length||!db?'Code incorrect':'Connexion en cours, réessayez dans un instant')});
+function askCode(){modal(`<form id="gc"><h2>Accès réservé</h2><p class="meta">Artisan : entrez le code reçu par WhatsApp.</p><label class="l" for="gcv">Code artisan</label><input type="password" id="gcv" inputmode="numeric" autocomplete="off"><button class="btn or" type="submit">Entrer</button>
+ ${fbMode?`<div style="border-top:1px solid var(--line);margin-top:16px;padding-top:4px"><p class="meta">Gérant : connectez-vous avec votre compte.</p><label class="l" for="gem">E-mail</label><input type="text" id="gem" inputmode="email" autocomplete="username"><label class="l" for="gpw">Mot de passe</label><input type="password" id="gpw" autocomplete="current-password"><button class="btn" type="submit" data-gmode="1">Connexion gérant</button><button type="button" class="chip" style="margin-top:8px" data-gforgot="1">Mot de passe oublié</button></div>`:''}
+ <button type="button" class="btn alt" data-x>Annuler</button></form>`);setTimeout(()=>{const i=document.getElementById('gcv');if(i)i.focus()},50)}
+const ADM=()=>(CONF.admins||[]).map(x=>String(x).toLowerCase());
+async function gerLogin(em,pw){try{const c=await firebase.auth().signInWithEmailAndPassword(em,pw);if(!ADM().includes(String(c.user.email).toLowerCase())){await firebase.auth().signOut();await firebase.auth().signInAnonymously();me.id=firebase.auth().currentUser.uid;return toast('Ce compte n\'est pas un compte gérant')}
+ me.id=c.user.uid;me.owner=true;close();attach(firebase.firestore());go('admin');toast('Bienvenue dans l\'espace gérant')}
+ catch(e){toast(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(e.code||'')?'E-mail ou mot de passe incorrect':/too-many/.test(e.code||'')?'Trop d\'essais : réessayez dans quelques minutes':'Connexion impossible : '+(e.code||'réseau'))}}
+async function gerLogout(){try{await firebase.auth().signOut();const c=await firebase.auth().signInAnonymously();me.id=c.user.uid}catch(e){}me.owner=false;attach(firebase.firestore());go('home');toast('Déconnecté')}
+document.addEventListener('submit',async e=>{if(e.target.id!=='gc')return;e.preventDefault();const f=e.target,v=id=>{const x=f.querySelector(id);return x?x.value.trim():''};
+ const em=v('#gem'),pw=v('#gpw'),sub=e.submitter;
+ if(fbMode&&(em||pw||(sub&&sub.dataset.gmode))){if(!em||!pw)return toast('Indiquez l\'e-mail et le mot de passe');return gerLogin(em,pw)}
+ const code=v('#gcv');if(!code)return toast('Entrez votre code');
+ if(!fbMode){if(CONF.adminCode&&code===String(CONF.adminCode)){me.owner=true;close();go('admin');return}const a=team.find(x=>x.code&&x.code===code);if(a){artLock=true;meArt=a.id;sv('ad_artlock','1');sv('ad_meart',a.id);close();badge();go('art');toast('Bienvenue '+a.n);return}return toast('Code incorrect')}
+ try{const s=await db.doc('acc/'+code).get();if(!s.exists)return toast('Code incorrect');const aid=s.data().aid;
+  await db.doc('team/'+aid).update({uids:firebase.firestore.FieldValue.arrayUnion(me.id),lc:code});
+  artLock=true;meArt=aid;sv('ad_artlock','1');sv('ad_meart',aid);close();attach(db);badge();go('art');toast('Bienvenue dans votre espace artisan')}
+ catch(x){toast(/permission/.test(x.code||'')?'Code incorrect':'Connexion impossible, réessayez')}});
 const hashGo=()=>{const k=location.hash;if(k==='#rejoindre'){history.replaceState(null,'',location.pathname);return go('join')}if(k==='#essai'||k==='#reel'){history.replaceState(null,'',location.pathname);sv('ad_testmode',k==='#essai'?'1':'');render();return toast(k==='#essai'?'Mode essai activé sur ce téléphone':'Mode essai désactivé')}if(k!=='#gestion'&&k!=='#artisan')return;history.replaceState(null,'',location.pathname);if(k==='#gestion'&&canAdmin())return go('admin');if(k==='#artisan'&&artLock&&meArt)return go('art');askCode()};
 window.addEventListener('hashchange',hashGo);
 (async()=>{
@@ -1182,9 +1223,9 @@ window.addEventListener('hashchange',hashGo);
   let d=null,u=null;try{[d,u]=await Promise.all([claude.use('db'),claude.use('user')])}catch(e){}
   if(u){try{me.id=await u.id();me.owner=!!(await u.isOwner())}catch(e){}}
   if(d)attach(d);else refresh();return}
- if(CONF.firebase&&CONF.firebase.apiKey){fbMode=true;me.owner=ld('ad_admin','')==='1';dbState='loading';reqs=[];team=[];refresh();
+ if(CONF.firebase&&CONF.firebase.apiKey){fbMode=true;me.owner=false;dbState='loading';reqs=[];team=[];refresh();
   try{const V=FBV;await loadJs(V+'firebase-app-compat.js');await Promise.all([loadJs(V+'firebase-auth-compat.js'),loadJs(V+'firebase-firestore-compat.js')]);
-   firebase.initializeApp(CONF.firebase);const cred=await firebase.auth().signInAnonymously();me.id=cred.user.uid;attach(firebase.firestore())}
+   firebase.initializeApp(CONF.firebase);let u=await new Promise(res=>{const un=firebase.auth().onAuthStateChanged(x=>{un();res(x)})});if(!u)u=(await firebase.auth().signInAnonymously()).user;me.id=u.uid;me.owner=!u.isAnonymous&&ADM().includes(String(u.email).toLowerCase());attach(firebase.firestore())}
   catch(e){dbState='err';refresh()}
   setTimeout(hashGo,1500)}
 })();
