@@ -185,14 +185,15 @@ const fmt=n=>n.toLocaleString('fr-FR')+' FCFA';
 const tot=r=>(r.dv||[]).reduce((x,l)=>x+l.a,0);
 const open=r=>!['fini','annule'].includes(r.k);
 const RL=r=>!r.test,testOn=()=>ld('ad_testmode','')==='1';
-const todo=r=>r.k==='acc'||r.k==='refus'||(r.k==='constat'&&!!r.rap);
+const garOpen=r=>r.k==='fini'&&r.gar&&r.gar.st==='open';
+const todo=r=>garOpen(r)||r.k==='acc'||r.k==='refus'||(r.k==='constat'&&!!r.rap);
 const ld=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Mémoire du téléphone pleine')}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svc=id=>S.find(s=>s.id===id);
 const icon=id=>`<svg class="i" viewBox="0 0 24 24">${IC[id]}</svg>`;
 const telA=p=>String(p).split('/').map(x=>x.trim()).filter(Boolean).map(x=>`<a href="tel:${esc(x.replace(/[^\d+]/g,''))}" style="color:var(--brt);white-space:nowrap">${esc(x)}</a>`).join(' ou ');
-const CDEF={mo:{clim:15,auto:10,macon:12,menui:12,meca:12,plomb:15,nett:10,gaz:10,electro:15,peint:12,tatou:15,elec:15,fosse:10,tel:15,crea:15,impr:12,photo:15},mat:5,min:2000,show:true};
+const CDEF={mo:{clim:15,auto:10,macon:12,menui:12,meca:12,plomb:15,nett:10,gaz:10,electro:15,peint:12,tatou:15,elec:15,fosse:10,tel:15,crea:15,impr:12,photo:15},mat:5,min:2000,show:true,gar:15};
 const loadCfg=()=>{const c=ld('ad_cfg',{});return{...CDEF,...c,mo:{...CDEF.mo,...(c.mo||{})}}};
 let artLock=ld('ad_artlock','')==='1',cfg=loadCfg(),meArt=ld('ad_meart',''),reqs=ld('ad_reqs4',[]),team=ld('ad_team',[]).map((a,i)=>a.id?a:{...a,id:'a'+i+Date.now().toString(36)}),client=ld('ad_client',{}),view='home',cur=null,draft={},tab='open',atab='dem',afil='todo',filter='';
 const app=document.getElementById('app');
@@ -308,7 +309,7 @@ function dispatch(r){
 const dispatchAll=()=>{if(canAdmin()&&fbMode&&db&&saKey())reqs.forEach(r=>{dispatch(r)})};
 function ding(){try{if(navigator.vibrate)navigator.vibrate([300,150,300,150,300]);const A=new(window.AudioContext||window.webkitAudioContext)(),g=A.createGain();g.connect(A.destination);g.gain.value=.25;[0,.45].forEach(d=>{const o=A.createOscillator();o.frequency.value=d?1175:880;o.connect(g);o.start(A.currentTime+d);o.stop(A.currentTime+d+.3)});setTimeout(()=>A.close(),1500)}catch(e){}}
 /* Alerte gérant : nouvelle demande, constat reçu, devis refusé ou validé — sur chaque téléphone gérant */
-const gEv=r=>r.k==='fini'&&r.note&&r.note<=2?'bad':r.k==='acc'?'acc':r.k==='constat'&&r.rap?'rap':r.k==='refus'?'refus':r.k==='travaux'?'ok':r.k==='annule'&&!r.motif?'cx':'';
+const gEv=r=>garOpen(r)?'gar':r.k==='fini'&&r.note&&r.note<=2?'bad':r.k==='acc'?'acc':r.k==='constat'&&r.rap?'rap':r.k==='refus'?'refus':r.k==='travaux'?'ok':r.k==='annule'&&!r.motif?'cx':'';
 function gerCheck(){
  if(!canAdmin()||!me.owner&&db||forceUpd||forceStep||(db&&dbState!=='live')||document.getElementById('modal').classList.contains('on'))return false;
  let gs=ld('ad_gseen',null);const K=r=>r.id+':'+gEv(r);
@@ -317,9 +318,9 @@ function gerCheck(){
  if(c){gs['cand:'+c.id]=1;sv('ad_gseen',gs);forceStep=true;ding();modal(`<h2>${c.test?'[Essai] ':''}Nouvelle candidature d'artisan${c.voice?' 🎤':''}</h2><p><b>${esc(c.n||'Inscription vocale')}</b> · ${telA(c.ph)}<br>${c.ss.map(x=>esc(svc(x)?svc(x).n:x)).join(', ')}<br>${esc(c.q)} · ${esc(c.exp||'')}</p><button class="btn or" data-gcand="1">Voir la candidature</button><button class="btn alt" data-gerlater="1">Plus tard</button>`);return true}
  const r=reqs.find(x=>gEv(x)&&!gs[K(x)]);if(!r)return false;
  gs[K(r)]=1;const keep=new Set([...reqs.map(x=>K(x)),...cands.map(x=>'cand:'+x.id)]);Object.keys(gs).forEach(k=>{if(!keep.has(k))delete gs[k]});sv('ad_gseen',gs);
- const s=svc(r.s),e=gEv(r),n=reqs.filter(todo).length,T={acc:'Nouvelle demande',rap:'Constat reçu : devis à établir',refus:'Devis refusé par le client',ok:'Devis validé par le client',cx:'Demande annulée par le client',bad:'Mauvaise note : '+r.note+' étoile'+(r.note>1?'s':'')}[e];
+ const s=svc(r.s),e=gEv(r),n=reqs.filter(todo).length,T={acc:'Nouvelle demande',rap:'Constat reçu : devis à établir',refus:'Devis refusé par le client',ok:'Devis validé par le client',cx:'Demande annulée par le client',bad:'Mauvaise note : '+r.note+' étoile'+(r.note>1?'s':''),gar:'⚠️ Garantie : problème après travaux'}[e];
  forceStep=true;ding();
- modal(`<h2>${r.test?'[Essai] ':''}${T}</h2><p><b>${esc(s?s.n:r.s)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''} · ${esc(r.when)}${r.art?'<br>Artisan : '+esc(r.art.n):''}${e==='ok'&&r.fin?'<br>Montant : <b>'+fmt(r.fin.total)+'</b>':''}${e==='bad'&&r.avis?'<br>'+(r.avis.tags||[]).map(esc).join(', ')+(r.avis.txt?'<br>« '+esc(r.avis.txt)+' »':''):''}</p>${e==='bad'?'<p class="meta">Rappelez le client pour comprendre et régler le problème.</p>':''}${n>1?`<p class="meta">${n} demandes à traiter au total.</p>`:''}
+ modal(`<h2>${r.test?'[Essai] ':''}${T}</h2><p><b>${esc(s?s.n:r.s)}</b>${r.pb?' – '+esc(r.pb):''}${r.desc?'<br>'+esc(r.desc):''}<br>Client : <b>${esc(r.cn)}</b> · ${telA(r.ct)}<br>Lieu : ${esc(r.q)}${r.adr?' ('+esc(r.adr)+')':''} · ${esc(r.when)}${r.art?'<br>Artisan : '+esc(r.art.n):''}${e==='ok'&&r.fin?'<br>Montant : <b>'+fmt(r.fin.total)+'</b>':''}${e==='bad'&&r.avis?'<br>'+(r.avis.tags||[]).map(esc).join(', ')+(r.avis.txt?'<br>« '+esc(r.avis.txt)+' »':''):''}</p>${e==='gar'?garInfo(r,'adm'):''}${e==='bad'||e==='gar'?'<p class="meta">Rappelez le client pour comprendre et régler le problème.</p>':''}${n>1?`<p class="meta">${n} demandes à traiter au total.</p>`:''}
  <button class="btn or" data-gerok="1"${e==='bad'?' data-gavis="1"':''}>${e==='ok'||e==='cx'||e==='bad'?'Voir dans Gestion':'Traiter maintenant'}</button><button class="btn alt" data-gerlater="1">Plus tard</button>`);return true}
 function artCheck(){
  if(!artLock||!meArt||forceUpd||forceStep||document.getElementById('modal').classList.contains('on'))return;
@@ -490,6 +491,17 @@ const waBtn=r=>waAllo(r)?`<a class="btn" style="background:#1faa59;text-align:ce
 const ctLine=()=>CT()?`Contact AlloDépann : ${telA(CT())}`:'';
 const payBox=()=>CT()&&PAY()?`<div class="sum" style="margin-top:10px;border-color:var(--ok)"><b>Paiement</b><br>Payez AlloDépann par <b>${esc(PAY())}</b> au ${CT().split('/').map(x=>`<b style="white-space:nowrap">${esc(x.trim())}</b>`).join(' ou ')}.<br><span class="meta">Ne payez pas l'artisan directement : tous les paiements se font à AlloDépann.</span></div>`:'';
 const prenom=n=>String(n||'').trim().split(/\s+/)[0];
+/* ---------- Garantie « Problème après travaux » ---------- */
+const GTAG=['La panne est revenue','Fuite ou défaut','Travail mal fini','Pièce défectueuse','Autre'];
+const finT=r=>((r.ev||[]).filter(e=>e.k==='fini').pop()||{}).t||r.archT||r.t,garEnd=r=>finT(r)+(cfg.gar??15)*864e5,garOk=r=>r.k==='fini'&&(cfg.gar??15)>0&&Date.now()<garEnd(r);
+const dL=t=>new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
+function garInfo(r,who){const g=r.gar;if(!g)return'';const st=g.st==='open'?['var(--or)','⚠️ Problème signalé le '+dL(g.t)+(who==='cl'?' : AlloDépann vous rappelle':'')]:g.st==='ok'?['var(--ok)','✅ Garantie : problème réglé le '+dL(g.at)]:['var(--mute)','Garantie refusée le '+dL(g.at)];
+ return `<div class="sum" style="margin-top:8px;border-color:${st[0]}"><b style="color:${st[0]}">${st[1]}</b>${(g.tags||[]).length?'<br>'+g.tags.map(esc).join(', '):''}${g.txt?'<br>« '+esc(g.txt)+' »':''}${g.photo?`<br><img src="${g.photo}" alt="Photo du problème" style="max-width:140px;border-radius:10px;margin-top:6px">`:''}${g.note?`<br><span class="meta">AlloDépann : ${esc(g.note)}</span>`:''}</div>`}
+function garForm(r){return `<form id="grf" data-id="${r.id}"><h2>Problème après travaux</h2><p class="meta">Garantie AlloDépann jusqu'au <b>${dL(garEnd(r))}</b> pour « ${esc(svc(r.s).n)} ». Nous vous rappelons et renvoyons un artisan si besoin, sans frais si le problème vient de l'intervention.</p>
+ <label class="l">Que se passe-t-il&nbsp;?</label><div class="chips" style="margin-top:4px">${GTAG.map(x=>`<label class="chip" style="cursor:pointer"><input type="checkbox" name="grt" value="${esc(x)}" style="width:16px;height:16px;margin:0 6px 0 0;vertical-align:-2px">${esc(x)}</label>`).join('')}</div>
+ <label class="l" for="grx">Expliquez</label><textarea id="grx" rows="3" required placeholder="Ex. : le robinet fuit de nouveau depuis hier soir."></textarea>
+ <label class="l" for="grp">Photo (facultatif)</label><input type="file" id="grp" accept="image/*" capture="environment">
+ <button class="btn or" type="submit">Envoyer le signalement</button><button type="button" class="btn alt" data-x>Annuler</button></form>`}
 /* ---------- Photos avant / après (artisan), 3 + 3 au maximum, compressées ---------- */
 const shrinkImg=(file,max=720,q=.6)=>new Promise((ok,ko)=>{const u=URL.createObjectURL(file),img=new Image();img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',q))};img.onerror=ko;img.src=u});
 const phOf=r=>r.ph||{av:[],ap:[]};
@@ -543,6 +555,7 @@ function histC(){const L=myHist(),dd=t=>t?new Date(t).toLocaleDateString('fr-FR'
   <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div><div class="meta">${esc(r.q)}${r.adr?' · '+esc(r.adr):''}${r.art?' · Artisan : '+esc(prenom(r.art.n)):''}</div>
   ${ok?phStrip(R(r.id)||r,false):''}${ok&&r.dv&&r.dv.length?devisHtml(r):''}${ok&&r.payC?`<p class="meta" style="color:var(--ok)">✓ Payé à AlloDépann : ${fmt(r.payC.m)} par ${esc(r.payC.mode)} le ${dC(r.payC.t)}${r.payC.ref?' · réf. '+esc(r.payC.ref):''}</p>`:''}
   ${ok?(r.note?`<p class="meta">Votre note : ${stars(r.note)}${r.avis&&(r.avis.tags||[]).length?' · '+r.avis.tags.map(esc).join(', '):''}</p>${r.avis&&r.avis.txt?`<p class="meta" style="margin-top:0">« ${esc(r.avis.txt)} »</p>`:''}${R(r.id)?`<button class="chip noprint" data-avis="${r.id}">${r.avis?'Modifier mon avis':'Ajouter un commentaire'}</button>`:''}`:`<p class="meta noprint">Notez l'artisan :</p><div class="stars noprint" data-rate="${r.id}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} étoile${n>1?'s':''}">★</button>`).join('')}</div>`):`<p class="meta">Motif : ${esc(r.motif||'annulée à votre demande')}</p>`}
+  ${ok?garInfo(R(r.id)||r,'cl'):''}${ok&&R(r.id)&&!(R(r.id).gar&&R(r.id).gar.st==='open')&&garOk(R(r.id))?`<button class="btn alt noprint" data-gar="${r.id}">⚠️ Signaler un problème · garantie jusqu'au ${dL(garEnd(R(r.id)))}</button>`:''}
   <button class="btn alt noprint" data-hprint="${r.id}">Imprimer cette demande</button></div>`}).join('')
  :'<p class="empty">Aucune demande terminée pour l\'instant.<br>Vos demandes apparaissent ici une fois terminées ou annulées.</p>'}</div>`}
 
@@ -577,7 +590,7 @@ function admin(){
  else if(r.k==='devis')act=`${devisHtml(r)}${finHtml(r)}<p class="meta">En attente de la validation du client.</p><button class="btn alt" data-${r.rap?'mou':'assign'}="${r.id}">Modifier ${D?'l\'offre':'le devis'}</button>`;
  else if(r.k==='travaux')act=`${trkLine(r)}${finHtml(r)}${payLine(r)}<button class="btn alt" data-fin="${r.id}">Marquer comme terminé</button>`;
  else if(r.k==='annule')act=`<div class="tip">Annulée le ${esc(new Date(r.annT||Date.now()).toLocaleDateString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${r.motif?' · motif : <b>'+esc(r.motif)+'</b>':''}${r.motifTxt?'<br>'+esc(r.motifTxt):''}${r.art?'<br>Artisan : '+esc(r.art.n):''}</div>`;
- else act=`${finHtml(r)}${payLine(r)}${r.note?`<p class="meta">Note du client : ${r.note}/5</p>`:''}`;
+ else act=`${garInfo(r,'adm')}${garOpen(r)?`<a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${waNum(r.art?r.art.ph:'')}?text=${encodeURIComponent('Bonjour '+prenom(r.art?r.art.n:'')+', AlloDépann : retour garantie chez '+prenom(r.cn)+' ('+r.q+') pour « '+(svc(r.s)?svc(r.s).n:r.s)+' ». Problème : '+[...(r.gar.tags||[]),r.gar.txt].filter(Boolean).join(', ')+'. Merci de repasser rapidement, sans frais pour le client. Appelez-nous pour fixer l\'heure.')}">Renvoyer l'artisan (WhatsApp)</a><button class="btn or" data-garok="${r.id}">Problème réglé</button><button class="btn alt" data-garko="${r.id}">Hors garantie</button>`:''}${finHtml(r)}${payLine(r)}${r.note?`<p class="meta">Note du client : ${r.note}/5</p>`:''}`;
  if(r.k!=='fini'&&r.k!=='annule')act+=`<button class="btn alt" style="color:var(--red)" data-gcancel="${r.id}">Annuler la demande</button>`;
  else act+=`<button class="btn alt" style="color:var(--red)" data-gdel="${r.id}">Supprimer définitivement</button>`;
  return `<div class="card"${r.test?' style="border-style:dashed;border-color:var(--or)"':''}><div class="row"><b>${s.n}${r.test?' <span class="badge w">ESSAI</span>':''}</b><span class="badge ${bcls(r.k)}">${r.k==='constat'&&r.rap?'Constat reçu':LBL(r.k,r.s)}</span></div>
@@ -738,6 +751,7 @@ function cfgView(){
  <div class="card"><h3>Autres réglages</h3>
  <div class="row" style="margin-top:8px"><label for="c_mat">Commission sur le matériel</label><span style="display:flex;align-items:center;gap:6px"><input type="number" id="c_mat" min="0" max="30" value="${cfg.mat}" style="width:84px"> %</span></div>
  <div class="row" style="margin-top:8px"><label for="c_min">Commission minimum</label><span style="display:flex;align-items:center;gap:6px"><input type="number" id="c_min" min="0" step="500" value="${cfg.min}" style="width:100px"> FCFA</span></div>
+ <div class="row" style="margin-top:8px"><label for="c_gar">Garantie après travaux</label><span style="display:flex;align-items:center;gap:6px"><input type="number" id="c_gar" min="0" max="365" step="1" value="${cfg.gar??15}" style="width:100px"> jours</span></div>
  <p class="meta" style="margin-top:12px">La commission est payée par l'artisan, sur sa main-d'œuvre et sur le matériel : le client ne la voit pas et ne paie rien en plus.</p></div>
  <button class="btn or" type="submit">Enregistrer</button><button type="button" class="btn alt" data-cfgreset>Revenir aux valeurs conseillées</button></form>${fbMode?notifCfg()+histLock():''}`}
 const admIds=()=>[...new Set([...(cfg.adm||[]),me.id].filter(Boolean))];
@@ -791,7 +805,7 @@ function artV(){
  else if(r.k==='constat')b=`${rapHtml(r)}<p class="meta">Envoyé au gérant : il prépare le devis du client.</p><button class="btn alt" data-rap="${r.id}">Modifier le constat</button>`;
  else if(r.k==='devis')b=D?`<div class="tip"><b>Nouvelle mission.</b> Date : ${esc(r.visite||r.when)}${r.fin?' · vous recevrez '+fmt(r.fin.art):''}<br>Offre envoyée au client : attendez sa validation avant de commencer.</div>${trkBtns(r)}`:`<div class="tip">Devis envoyé au client. En attente de sa validation.</div>`;
  else if(r.k==='travaux')b=`${trkBtns(r)}${phStrip(r,true)}<p class="meta" style="margin:4px 0 0">Prenez une photo avant de commencer et une photo du travail fini : elles rassurent le client et vous protègent.</p><div class="tip" style="background:light-dark(#e3f3ea,#183324)"><b>Devis validé par le client : vous pouvez commencer.</b>${r.fin?`<br>Vous recevez : <b>${fmt(r.fin.art)}</b> (prix client ${fmt(r.fin.total)} − commission AlloDépann ${fmt(r.fin.com)})`:''}</div><button class="btn" data-fin="${r.id}">${D?'Prestation terminée':'Travaux terminés'}</button>`;
- else if(r.k==='fini')b=`${phStrip(r,false)}<p class="meta">Terminé${r.fin?' · '+fmt(r.fin.art):''}${r.note?' · note du client '+r.note+'/5':''}</p>`;
+ else if(r.k==='fini')b=`${garInfo(r,'art')}${phStrip(r,false)}<p class="meta">Terminé${r.fin?' · '+fmt(r.fin.art):''}${r.note?' · note du client '+r.note+'/5':''}</p>`;
  else if(r.k==='annule')b=`<p class="meta">Mission annulée par AlloDépann.</p>`;
  else b=`<p class="meta">Le client a refusé le devis.</p>`;
  return `<div class="card"><div class="row"><b>${s.n}${r.test?' <span class="badge w">ESSAI</span>':''}</b><span class="badge ${bcls(r.k)}">${r.k==='constat'?(r.rap?'Constat envoyé':'À constater'):LBL(r.k,r.s)}</span></div>
@@ -840,7 +854,7 @@ function render(){
 
 document.addEventListener('input',e=>{if(e.target.closest('.dvl'))upTot();if(e.target.closest('#mf'))calcM();else if(e.target.closest('#rf'))upMat()});
 document.addEventListener('change',async e=>{const pa=e.target.dataset&&e.target.dataset.phadd;if(pa){const f=e.target.files[0];if(!f)return;const[id,k]=pa.split('|'),r=R(id);if(!r)return;try{toast('Envoi de la photo…');const s=await shrinkImg(f);const P=phOf(r);P[k]=[...(P[k]||[]),s].slice(0,3);r.ph=P;await put(r);render();toast('Photo ajoutée')}catch(x){toast('Photo illisible, réessayez')}return}if(e.target.id==='sak'&&e.target.files[0]){e.target.files[0].text().then(x=>{let j;try{j=JSON.parse(x)}catch(_){}if(!j||!j.client_email||!j.private_key)return toast('Ce fichier n\'est pas une clé de compte de service');sv('ad_sakey',{client_email:j.client_email,private_key:j.private_key,project_id:j.project_id});gTok=null;render();toast('Clé installée ✓');dispatchAll()});return}if(e.target.id==='shw')calcM();if(e.target.id==='who'){meArt=e.target.value;sv('ad_meart',meArt);badge();render();return}if(e.target.name==='ap'&&e.target.value!==''){const a=team[+e.target.value];document.getElementById('an').value=a.n;document.getElementById('at').value=a.ph}});
-document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=>t.querySelector(id).value.trim();
+document.addEventListener('submit',async e=>{e.preventDefault();const t=e.target,v=id=>t.querySelector(id).value.trim();
  if(t.id==='f'){draft.desc=v('#desc');draft.q=v('#qr');draft.adr=v('#adr');draft.dt=v('#dt');const cn=v('#cn'),ct=v('#ct');
   if(!draft.pb&&!draft.desc)return toast('Choisissez un besoin ou décrivez le problème');
   if(!draft.q)return toast('Indiquez votre localité');
@@ -867,6 +881,9 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
  else if(t.id==='mf'){const c=calcM();if(!c.mo&&!c.mat)return toast('Indiquez au moins la main-d\'œuvre');const r=c.r;
   const upd=r.k==='devis';r.dv=buildDv(c);r.fin={mat:c.mat,mo:c.mo,dep:c.dep,com:c.com,art:c.art,total:c.total};r.mf={mats:c.mats,mo:c.mo,dep:c.dep,cmo:c.cmo,cmat:c.cmat};r.k='devis';r.rev=(r.rev||0)+1;put(r);close();render();toast(upd?'Devis modifié : le client est prévenu':'Devis envoyé au client')}
  else if(t.id==='cvf'){const c=cands.find(x=>x.id===t.dataset.id),ss=readBoxes(t,'cvs');if(!ss.length)return toast('Cochez au moins un métier');c.n=v('#cvn');c.ph=v('#cvp');c.ss=ss;c.q=v('#cvq');putCand(c);close();setTimeout(()=>{const b=document.createElement('button');b.dataset.cok=c.id;document.body.appendChild(b);b.click();b.remove()},50)}
+ else if(t.id==='grf'){const r=R(t.dataset.id);if(!r)return close();const tags=readBoxes(t,'grt'),txt=v('#grx'),f=(document.getElementById('grp').files||[])[0];let photo='';if(f){try{photo=await shrinkImg(f,640,.6)}catch(x){}}
+  r.gar={st:'open',t:Date.now(),tags,txt,photo};put(r);close();render();modal(`<h2>Signalement envoyé</h2><p>AlloDépann vous rappelle rapidement${CT()?' (ou appelez le '+telA(CT())+')':''}.</p><button class="btn alt" data-x>Fermer</button>`)}
+ else if(t.id==='gaf'){const r=payAll().find(x=>x.id===t.dataset.id)||R(t.dataset.id);r.gar={...r.gar,st:t.dataset.ok?'ok':'ko',at:Date.now(),note:v('#gan')};setPay(r.id,'gar',r.gar);close();render();toast('Garantie mise à jour')}
  else if(t.id==='pyf'){const mode=(t.querySelector('input[name=pym]:checked')||{}).value||'Autre',m=+v('#pya')||0,ref=v('#pyr'),f=t.dataset.f,now=Date.now(),pay={t:now,mode,m};if(ref)pay.ref=ref;
   if(f==='all'){const L=payAll().filter(r=>r.payC&&!r.payA&&r.art.id===t.dataset.id);L.forEach(r=>setPay(r.id,'payA',{...pay,m:r.fin.art}));const a=L[0].art;close();render();
    modal(`<h2>Paiement enregistré ✓</h2><p>${fmt(m)} payés à ${esc(a.n)} par ${esc(mode)}.</p><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${waNum(a.ph)}?text=${encodeURIComponent('Bonjour '+prenom(a.n)+', AlloDépann vous a payé '+fmt(m)+' par '+mode+(ref?' (réf. '+ref+')':'')+' pour :\n'+L.map(r=>'• '+(svc(r.s)?svc(r.s).n:r.s)+' chez '+prenom(r.cn)+' : '+fmt(r.fin.art)).join('\n')+'\nMerci pour votre travail !')}">Prévenir ${esc(prenom(a.n))} par WhatsApp</a><button class="btn alt" data-x>Fermer</button>`);return}
@@ -883,7 +900,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const t=e.target,v=id=
   const ss=readBoxes(t,'es');if(!ss.length)return toast('Cochez au moins un service');a.n=v('#en');a.ph=v('#ep');a.s=ss[0];a.ss=ss;a.q=v('#eq');if(t.querySelector('#ec').checked)a.code=newCode();putTeam(a);
   reqs.filter(r=>r.art&&r.art.id===a.id&&!['fini','annule'].includes(r.k)).forEach(r=>{r.art.n=a.n;r.art.ph=a.ph;put(r)});
   close();render();toast(t.querySelector('#ec').checked?'Artisan modifié · nouveau code : '+a.code:'Artisan modifié')}
- else if(t.id==='cf'){S.forEach(s=>cfg.mo[s.id]=Math.max(0,+v('#c_'+s.id)||0));cfg.mat=Math.max(0,+v('#c_mat')||0);cfg.min=Math.max(0,+v('#c_min')||0);putCfg();render();toast('Commissions enregistrées')}
+ else if(t.id==='cf'){S.forEach(s=>cfg.mo[s.id]=Math.max(0,+v('#c_'+s.id)||0));cfg.mat=Math.max(0,+v('#c_mat')||0);cfg.min=Math.max(0,+v('#c_min')||0);cfg.gar=Math.max(0,Math.round(+v('#c_gar')||0));putCfg();render();toast('Commissions enregistrées')}
 });
 
 let logoTaps=[],gxPend=null;document.addEventListener('click',e=>{const ax=e.target.closest('a[data-x]');if(ax){setTimeout(close,300);return}if(e.target.closest('[data-logo]')){const n=Date.now();logoTaps=logoTaps.filter(x=>n-x<3000);logoTaps.push(n);if(logoTaps.length>=5){logoTaps=[];canAdmin()?go('admin'):askCode()}return}});
@@ -924,6 +941,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(d.tallok){const L=reqs.filter(RL);L.forEach(r=>{r.test=true;put(r)});const ids=new Set(L.map(r=>r.id));hist.filter(h=>!h.test&&!ids.has(h.id)).forEach(h=>{h.test=true;if(db)db.doc('hist/'+h.id).set(h).catch(()=>{});});if(!db)sv('ad_hist',hist);close();render();toast(L.length+' demandes classées en essais')}
  else if(d.tdelall){const n=reqs.filter(r=>r.test).length;modal(`<h2>Supprimer tous les essais&nbsp;?</h2><p>${n} demande${n>1?'s':''} d'essai ser${n>1?'ont':'a'} supprimée${n>1?'s':''} pour tout le monde, historique compris.</p><p class="meta">Les vraies demandes ne sont pas touchées. Cette action est définitive.</p><button class="btn" style="background:var(--red)" data-tsdelok="1">Oui, supprimer les essais</button><button class="btn alt" data-x>Non</button>`)}
  else if(d.tsdelok){const T=reqs.filter(r=>r.test),ids=new Set([...T.map(r=>r.id),...hist.filter(h=>h.test).map(h=>h.id)]);reqs=reqs.filter(r=>!r.test);hist=hist.filter(h=>!ids.has(h.id));T.forEach(r=>del(r.id));if(db)ids.forEach(id=>db.doc('hist/'+id).delete().catch(()=>{}));else sv('ad_hist',hist);close();render();toast('Essais supprimés')}
+ else if(d.gar){const r=R(d.gar);if(r)modal(garForm(r))}
+ else if(d.garok||d.garko){const id=d.garok||d.garko,ok=!!d.garok;modal(`<form id="gaf" data-id="${id}" data-ok="${ok?1:''}"><h2>${ok?'Problème réglé':'Hors garantie'}</h2><label class="l" for="gan">${ok?'Ce qui a été fait (visible par le client)':'Raison (visible par le client)'}</label><input type="text" id="gan" ${ok?'':'required'} placeholder="${ok?'Ex. : joint remplacé par Koffi le 16/12':'Ex. : nouvelle panne sans lien avec l\'intervention'}"><button class="btn or" type="submit">Enregistrer</button><button type="button" class="btn alt" data-x>Annuler</button></form>`)}
  else if(d.phdel){const[id,k,i]=d.phdel.split('|'),r=R(id);if(!r)return;const P=phOf(r);P[k].splice(+i,1);r.ph=P;put(r);render()}
  else if(d.phz){const[id,k,i]=d.phz.split('|'),r=R(id)||hAll().find(x=>x.id===id);if(r)modal(`<img src="${phOf(r)[k][+i]}" alt="Photo" style="width:100%;border-radius:12px"><button class="btn alt" data-x>Fermer</button>`)}
  else if(d.geo){if(!navigator.geolocation)return toast('Localisation impossible sur ce téléphone');t.disabled=true;t.textContent='Recherche de votre position…';
@@ -1014,7 +1033,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='51';
+const APP_V='52';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
