@@ -101,13 +101,37 @@ nav .n{position:absolute;top:2px;left:55%;background:var(--red);color:#fff;borde
 .say{border:0;background:var(--br2);color:var(--brt);border-radius:50%;width:38px;height:38px;font-size:18px;cursor:pointer;flex:none}
 .step{display:flex;gap:10px;align-items:center;margin:18px 0 8px}.step b{font-size:17px}.step .n{width:30px;height:30px;border-radius:50%;background:var(--or);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
 .linkb{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted}
+
+.nbrand{display:none}
+@media(min-width:1024px){
+ body{background:var(--bg)}
+ .app{max-width:none;margin:0 0 0 232px;padding:0 0 40px}
+ body:not([data-v=admin]) .app>*{max-width:820px;margin-left:auto;margin-right:auto}
+ body[data-v=admin] .app>*{max-width:1480px;margin-left:auto;margin-right:auto}
+ .wrap{padding:24px 32px}
+ nav{top:0;bottom:0;left:0;transform:none;width:232px;max-width:none;flex-direction:column;border-top:0;border-right:1px solid var(--line);padding:18px 12px;gap:4px;justify-content:flex-start}
+ nav .nbrand{display:block;font:800 22px Poppins,Inter,sans-serif;color:var(--brt);padding:6px 12px 18px}
+ nav button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;font-size:15px;padding:10px 12px;min-height:44px;border-radius:12px}
+ nav button.on{background:var(--br2)}
+ nav .n{position:static;margin-left:auto}
+ .bar{padding:16px 32px}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+ .agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px;align-items:start}
+ .agrid>.card{margin-top:0}
+ .kpi{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))!important}
+ body[data-v=admin] .tabs{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 0;margin:0}
+ .modal{align-items:center}
+ .sheet{max-width:620px;border-radius:22px;max-height:88vh}
+ .toast{left:calc(50% + 116px)!important}
+}
+@media(min-width:1024px) and (max-width:1279px){.agrid{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}}
 </style>
 </head>
 <body>
 <script src="config.js"></script>
 <script>if(/netlify\.app$/.test(location.hostname))document.documentElement.classList.add('ntf')</script>
 <div class="app" id="app"></div>
-<nav id="nav">
+<nav id="nav"><div class="nbrand">AlloDépann</div>
   <button data-v="home"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
   <button data-v="reqs"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Demandes<span class="n" id="nb" hidden></span></button>
   <button data-v="hist"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historique</button>
@@ -601,7 +625,7 @@ function admin(){
  ${relCard()}<div class="card" style="margin-top:0;display:flex;justify-content:space-between;align-items:center"><span class="meta">Commissions sur devis validés</span><b style="font-size:20px;white-space:nowrap">${fmt(com)}</b></div>
  <div class="chips" style="margin-top:12px">${[['todo','À traiter',RQ.filter(todo).length],['wait','En attente',RQ.filter(W).length],['done','Terminées',RQ.filter(r=>r.k==='fini'||r.k==='annule').length],['test','Essais',TS.length],['hz','Hors zone',hzs.filter(RL).length]].map(([k,t,n])=>`<button class="chip${afil===k?' on':''}" data-afil="${k}"${k==='test'?' style="border-style:dashed"':''}>${t} · ${n}</button>`).join('')}</div>
  ${afil==='hz'?hzView():''}${afil==='test'?`<div class="tip" style="margin-top:10px;background:var(--or2)"><b>Zone d'essai.</b> Ces demandes se traitent normalement, mais ne comptent ni dans « À traiter », ni dans les commissions, ni dans l'Historique et ses exports.<br>Pour qu'un téléphone envoie automatiquement des essais, ouvrez sur ce téléphone l'adresse de l'application suivie de <b>#essai</b> (et <b>#reel</b> pour revenir).</div>${RQ.length?`<button class="btn alt" data-tall="1">Classer toutes les demandes actuelles en essais (${RQ.length})</button>`:''}${TS.length?`<button class="btn alt" style="color:var(--red)" data-tdelall="1">Supprimer tous les essais (${TS.length})</button>`:''}`:''}
- ${L.length?L.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let act='';
+ <div class="agrid">${L.length?L.map(r=>{const s=svc(r.s),D=DIRECT.includes(r.s);let act='';
  if(r.k==='acc'||r.k==='refus')act=`<button class="btn or" data-assign="${r.id}">${r.k==='refus'?'Envoyer un autre artisan':D?'Envoyer l\'artisan et l\'offre':'Envoyer un artisan'}</button>`;
  else if(r.k==='constat'&&!r.rap)act=`${trkLine(r)}<div class="tip">En attente du rapport de constat de l'artisan.</div><a class="btn" style="background:#1faa59;text-align:center;text-decoration:none" href="${waMission(r)}">Prévenir l'artisan par WhatsApp</a><button class="btn alt" data-assign="${r.id}">Modifier l'artisan ou l'heure</button>`;
  else if(r.k==='constat')act=`${rapHtml(r)}<button class="btn" data-mou="${r.id}">Établir le devis</button>`;
@@ -617,7 +641,7 @@ function admin(){
  <div style="margin-top:6px">${esc(r.pb||'')}${r.desc?' — '+esc(r.desc):''}</div>
  ${r.photo?`<img class="prev" src="${r.photo}" alt="Photo envoyée par le client">`:''}${CONF.whatsapp?waInfo(r):''}
  ${r.promo?`<p class="meta" style="color:var(--ok)">🎁 Code ${esc(r.promo.code)}${r.red?' · réduction '+fmt(r.red.a):' · appliqué au devis'}</p>`:''}${r.want&&(!r.art||r.art.id!==r.want.id)?`<p class="meta" style="color:var(--or)">👷 Le client demande ${esc(r.want.n)}, comme la dernière fois</p>`:''}${r.art?`<p class="meta">Artisan : ${artLine(r)}${r.visite?' · passage '+esc(r.visite):''}</p>`:''}${act}<button class="chip" style="margin-top:8px" data-tst="${r.id}">${r.test?'Ce n\'est pas un essai':'Marquer comme essai'}</button></div>`}).join('')
- :afil==='hz'?'':'<p class="empty">Rien ici pour le moment.</p>'}
+ :afil==='hz'?'':'<p class="empty">Rien ici pour le moment.</p>'}</div>
  <p class="note">${dbNote()}</p>${fbMode?'<button class="btn alt" data-logout>Quitter l\'espace gérant</button>':''}</div>`}
 
 /* ---------- Historique : demandes terminées ou annulées, gardées même après suppression ---------- */
@@ -638,7 +662,7 @@ function histView(){
  const C=[['','x'],['Dem.',g=>g.n],['Fin.',g=>g.ok],['Ann.',g=>g.ko]],F=s=>g=>fmt(g[s]);
  return `<div class="wrap" style="padding-top:4px">${histErr?'<div class="tip" style="margin-bottom:10px">L\'historique en ligne n\'est pas lisible depuis ce téléphone. Seules les demandes encore dans la liste sont comptées. Vérifiez dans Réglages › Sécurité que les règles sont publiées.</div>':''}
  <div class="chips" style="margin-top:0">${[['all','Tout'],['month','Ce mois'],['30','30 jours'],['year','Cette année']].map(([k,l])=>`<button class="chip${hper===k?' on':''}" data-hper="${k}">${l}</button>`).join('')}</div>
- <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${box('Terminées',ok.length)}${box('Annulées',ko.length)}${box('Chiffre d\'affaires client',fmt(ca))}${box('Commissions',fmt(com))}${box('Panier moyen',ok.length?fmt(Math.round(ca/ok.length)):'–')}${box('Note moyenne',nm+(nt.length?' ★':''))}</div>
+ <div class="kpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${box('Terminées',ok.length)}${box('Annulées',ko.length)}${box('Chiffre d\'affaires client',fmt(ca))}${box('Commissions',fmt(com))}${box('Panier moyen',ok.length?fmt(Math.round(ca/ok.length)):'–')}${box('Note moyenne',nm+(nt.length?' ★':''))}</div>
  <button class="btn or" data-hcsv>Exporter pour Excel (CSV)</button>${navigator.canShare?'<button class="btn alt" data-hshare>Partager le fichier (WhatsApp, e-mail…)</button>':''}
  <p class="meta">Le fichier contient une ligne par demande de la période choisie : client, artisan, service, besoin, quartier, montants, note, motif d'annulation, durées.</p>
  ${L.length?'':'<p class="empty">Aucune demande terminée ou annulée sur cette période.</p>'}
@@ -770,7 +794,7 @@ function dashView(){const now=new Date(),day=864e5,t0=dper==='7'?Date.now()-7*da
  const grp=(L,k,lab,ext)=>{const g=new Map();L.forEach(r=>{const x=k(r);if(x)g.set(x,[...(g.get(x)||[]),r])});return[...g.entries()].map(([x,l])=>({l:lab(x,l),v:l.length,s:ext?ext(l):''})).sort((a,b)=>b.v-a.v).slice(0,6)};
  const nm=l=>{const n=l.filter(r=>r.note);return n.length?(n.reduce((a,r)=>a+r.note,0)/n.length).toFixed(1).replace('.',',')+' ★':''};
  return `<div class="wrap" style="padding-top:4px"><div class="chips" style="margin-top:0">${[['7','7 jours'],['30','30 jours'],['mois','Ce mois'],['an','Cette année']].map(([k,l])=>`<button class="chip${dper===k?' on':''}" data-dper="${k}">${l}</button>`).join('')}</div>
- <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${tile('Demandes reçues',recu.length)}${tile('Terminées',fin.length,ann.length+' annulée'+(ann.length>1?'s':''))}${tile('Chiffre d\'affaires',fmt(ca),'travaux terminés')}${tile('Commissions',fmt(com),'encaissé : '+fmt(S(enc,r=>r.payC.m)))}${tile('Devis acceptés',pct(val.length,dv.length),val.length+' sur '+dv.length+' devis')}${tile('Réussite',pct(fin.length,fin.length+ann.length),'terminées / (terminées + annulées)')}${tile('Prise en charge',pec,'de la demande à l\'artisan envoyé')}${tile('Note moyenne',nt.length?(S(nt,r=>r.note)/nt.length).toFixed(1).replace('.',',')+' ★':'–',nt.length+' note'+(nt.length>1?'s':''))}${tile('Panier moyen',fin.length?fmt(Math.round(ca/fin.length)):'–')}${tile('Durée moyenne',dur,'de la demande à la fin')}</div>
+ <div class="kpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${tile('Demandes reçues',recu.length)}${tile('Terminées',fin.length,ann.length+' annulée'+(ann.length>1?'s':''))}${tile('Chiffre d\'affaires',fmt(ca),'travaux terminés')}${tile('Commissions',fmt(com),'encaissé : '+fmt(S(enc,r=>r.payC.m)))}${tile('Devis acceptés',pct(val.length,dv.length),val.length+' sur '+dv.length+' devis')}${tile('Réussite',pct(fin.length,fin.length+ann.length),'terminées / (terminées + annulées)')}${tile('Prise en charge',pec,'de la demande à l\'artisan envoyé')}${tile('Note moyenne',nt.length?(S(nt,r=>r.note)/nt.length).toFixed(1).replace('.',',')+' ★':'–',nt.length+' note'+(nt.length>1?'s':''))}${tile('Panier moyen',fin.length?fmt(Math.round(ca/fin.length)):'–')}${tile('Durée moyenne',dur,'de la demande à la fin')}</div>
  <div class="card"><b>Demandes reçues ${byM?'par mois':'par jour'}</b>${recu.length?col:'<p class="meta">Aucune demande sur cette période.</p>'}</div>
  ${hb('Services les plus demandés',grp(recu,r=>r.s,x=>svc(x)?svc(x).n:x))}
  ${hb('Artisans : missions terminées',grp(fin,r=>r.art&&r.art.id,(x,l)=>l[0].art.n,nm))}
@@ -781,7 +805,7 @@ function payView(){const P=payAll(),mo=new Date(new Date().getFullYear(),new Dat
  const enc=P.filter(r=>!r.payC),rev=P.filter(r=>r.payC&&!r.payA),cm=P.filter(r=>r.payC&&r.payC.t>=mo),am=P.filter(r=>r.payA&&r.payA.t>=mo),S=(L,f)=>L.reduce((x,r)=>x+f(r),0);
  const byA=new Map();rev.forEach(r=>{const k=r.art.id;const g=byA.get(k)||{a:r.art,L:[]};g.L.push(r);byA.set(k,g)});
  const box=(l,v,s)=>`<div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">${l}</div><b style="font-size:17px;white-space:nowrap">${v}</b>${s?`<div class="meta" style="font-size:12px">${s}</div>`:''}</div>`;
- return `<div class="wrap" style="padding-top:4px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${box('À encaisser des clients',fmt(S(enc,r=>r.fin.total)),enc.length+' demande'+(enc.length>1?'s':''))}${box('À reverser aux artisans',fmt(S(rev,r=>r.fin.art)),byA.size+' artisan'+(byA.size>1?'s':''))}${box('Encaissé ce mois',fmt(S(cm,r=>r.payC.m)),cm.length+' paiement'+(cm.length>1?'s':''))}${box('Commissions encaissées ce mois',fmt(S(cm,r=>r.fin.com)))}${box('Reversé aux artisans ce mois',fmt(S(am,r=>r.payA.m)))}</div>
+ return `<div class="wrap" style="padding-top:4px"><div class="kpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${box('À encaisser des clients',fmt(S(enc,r=>r.fin.total)),enc.length+' demande'+(enc.length>1?'s':''))}${box('À reverser aux artisans',fmt(S(rev,r=>r.fin.art)),byA.size+' artisan'+(byA.size>1?'s':''))}${box('Encaissé ce mois',fmt(S(cm,r=>r.payC.m)),cm.length+' paiement'+(cm.length>1?'s':''))}${box('Commissions encaissées ce mois',fmt(S(cm,r=>r.fin.com)))}${box('Reversé aux artisans ce mois',fmt(S(am,r=>r.payA.m)))}</div>
  <h3 style="margin:18px 0 4px">À reverser aux artisans</h3>${byA.size?[...byA.values()].map(g=>`<div class="card"><div class="row"><b>${esc(g.a.n)}</b><b style="color:var(--or)">${fmt(S(g.L,r=>r.fin.art))}</b></div>${g.L.map(r=>`<div class="row meta" style="font-size:13px"><span>${esc(svc(r.s)?svc(r.s).n:r.s)} · ${esc(prenom(r.cn))} · ${dC(r.payC.t)}</span><span>${fmt(r.fin.art)}</span></div>`).join('')}<button class="btn or" data-payall="${g.a.id}">Marquer ${fmt(S(g.L,r=>r.fin.art))} payés à ${esc(prenom(g.a.n))}</button></div>`).join(''):'<p class="empty" style="padding:14px">Rien à reverser.</p>'}
  <h3 style="margin:18px 0 4px">En attente du paiement client</h3>${enc.length?enc.sort((a,b)=>a.t-b.t).map(r=>`<div class="card"><div class="row"><b>${esc(svc(r.s)?svc(r.s).n:r.s)} · ${esc(r.cn)}</b><b>${fmt(r.fin.total)}</b></div><p class="meta" style="margin:2px 0 0">${telA(r.ct)} · ${r.k==='fini'?'terminée':'travaux en cours'} · ${esc(r.art?r.art.n:'')}</p><button class="chip" style="margin-top:6px" data-payc="${r.id}">Client a payé</button></div>`).join(''):'<p class="empty" style="padding:14px">Tous les clients ont payé.</p>'}</div>`}
 function finHtml(r){if(!r.fin)return'';const f=r.fin;
@@ -869,7 +893,7 @@ function hzView(){const L=hzs.filter(RL).sort((a,b)=>b.t-a.t),g=(k,lab)=>{const 
  ${L.length?`<div class="card"><b>Par commune</b>${g(h=>h.ville,x=>x)}</div><div class="card"><b>Par besoin</b>${g(h=>h.s,x=>svc(x)?svc(x).n:x)}</div><button class="btn alt" data-hzcsv>Exporter pour Excel (CSV)</button>`+L.map(h=>`<div class="card"${h.ok?' style="opacity:.6"':''}><div class="row"><b>${esc(h.ville)}${h.q?' · '+esc(h.q):''}</b><span class="meta" style="font-size:13px">${new Date(h.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span></div><div style="margin-top:4px">${esc(svc(h.s)?svc(h.s).n:h.s)}${h.d?' – '+esc(h.d):''}</div><p class="meta" style="margin:4px 0 0">${esc(h.cn||'Sans nom')}${h.ct?' · '+telA(h.ct):' · pas de téléphone'}</p><div class="acts"><button class="chip${h.ok?' on':''}" data-hzok="${h.id}">${h.ok?'✓ Recontacté':'Marquer recontacté'}</button><button class="chip" style="color:var(--red)" data-hzdel="${h.id}">Supprimer</button></div></div>`).join(''):'<p class="empty">Aucune demande hors zone pour l\'instant.</p>'}`}
 function avisView(){const m=new Map();[...hAll(),...reqs.filter(r=>RL(r)&&r.k==='fini')].forEach(r=>m.set(r.id,r));const I=[...m.values()].filter(r=>r.note).sort((a,b)=>((b.avis&&b.avis.t)||hEnd(b))-((a.avis&&a.avis.t)||hEnd(a))),A=avis.filter(a=>a.src==='app'&&RL(a)).sort((a,b)=>b.t-a.t);
  const moy=L=>L.length?(L.reduce((s,x)=>s+x.note,0)/L.length).toFixed(1).replace('.',','):'–',bad=I.filter(r=>r.note<=2).length;
- return `<div class="wrap" style="padding-top:4px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">Note des artisans</div><b style="font-size:17px">${moy(I)} ★</b><div class="meta" style="font-size:12px">${I.length} note${I.length>1?'s':''}${bad?' · '+bad+' mauvaise'+(bad>1?'s':''):''}</div></div><div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">Note d'AlloDépann</div><b style="font-size:17px">${moy(A)} ★</b><div class="meta" style="font-size:12px">${A.length} avis</div></div></div>
+ return `<div class="wrap" style="padding-top:4px"><div class="kpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">Note des artisans</div><b style="font-size:17px">${moy(I)} ★</b><div class="meta" style="font-size:12px">${I.length} note${I.length>1?'s':''}${bad?' · '+bad+' mauvaise'+(bad>1?'s':''):''}</div></div><div class="card" style="margin:0;padding:10px"><div class="meta" style="font-size:12px">Note d'AlloDépann</div><b style="font-size:17px">${moy(A)} ★</b><div class="meta" style="font-size:12px">${A.length} avis</div></div></div>
  <p class="meta" style="margin:10px 0 0">« Afficher sur l'accueil » montre l'avis à tous les clients (4 au maximum, les plus récents). Un avis sur l'application n'est affichable que si le client l'a accepté.</p>
  <h3 style="margin:16px 0 4px">Avis sur AlloDépann</h3>${A.length?A.map(a=>`<div class="card"><div class="row"><span>${stars(a.note)}</span><span class="meta" style="font-size:13px">${new Date(a.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span></div><p style="margin:6px 0 0">« ${esc(a.txt)} »</p><p class="meta" style="margin:4px 0 0">${a.cn?esc(a.cn):'Client anonyme'}${a.ok?'':' · ne souhaite pas être affiché'}</p>
   <div class="acts">${a.ok?`<button class="chip${a.pub?' on':''}" data-avtog="${a.id}">${a.pub?'✓ Affiché sur l\'accueil':'Afficher sur l\'accueil'}</button>`:''}<button class="chip" style="color:var(--red)" data-avdel="${a.id}">Supprimer</button></div></div>`).join(''):'<p class="empty" style="padding:16px">Aucun avis pour l\'instant.</p>'}
@@ -970,7 +994,7 @@ function assignForm(r){
 
 function render(){
  if(view==='admin'&&!canAdmin())view='home';const canArt=canAdmin()||(artLock&&!!meArt);if(view==='art'&&!canArt)view='home';pending=false;document.querySelector('[data-v=admin]').hidden=!canAdmin();document.querySelector('[data-v=art]').hidden=!canArt;
- app.innerHTML=(testOn()?'<div style="background:var(--or);color:#fff;text-align:center;font-size:13px;font-weight:600;padding:6px">MODE ESSAI · vos demandes sont des essais</div>':'')+(view==='home'?home():view==='service'?service():view==='join'?joinV():view==='joinv'?joinVoice():view==='reqs'?reqList():view==='hist'?histC():view==='art'?artV():admin());
+ document.body.dataset.v=view;app.innerHTML=(testOn()?'<div style="background:var(--or);color:#fff;text-align:center;font-size:13px;font-weight:600;padding:6px">MODE ESSAI · vos demandes sont des essais</div>':'')+(view==='home'?home():view==='service'?service():view==='join'?joinV():view==='joinv'?joinVoice():view==='reqs'?reqList():view==='hist'?histC():view==='art'?artV():admin());
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===(view==='service'?'home':view)));
  const q=document.getElementById('q');if(q){q.oninput=()=>{filter=q.value;const p=q.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)}}
  const f=document.getElementById('f');if(f){
@@ -1183,7 +1207,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-s]'
  else if(t.id==='urg'){modal(`<h2>Urgence : quel service&nbsp;?</h2><div class="grid" style="margin-top:14px">${S.map(s=>`<button class="tile" data-urg="${s.id}"><span class="ic">${icon(s.id)}</span>${s.n}</button>`).join('')}</div>`)}
  else if(d.urg){close();draft={w:'now'};go('service',d.urg)}
 });
-const APP_V='59';
+const APP_V='60';
 const APP_NOTES=[];
 function ackCheck(){let a=ld('ad_ackv','');if(!a){const used=['ad_mine','ad_client','ad_seen','ad_admin','ad_meart'].some(k=>{try{return localStorage.getItem(k)!==null}catch(e){return false}});if(!used){sv('ad_ackv',APP_V);return}a='0'}if(a===APP_V||forceUpd)return;forceUpd=true;
  modal(`<h2>Mise à jour obligatoire</h2><p>Une nouvelle version d'AlloDépann est disponible.</p>${APP_NOTES.length?`<p class="meta" style="margin:0 0 4px">Nouveautés :</p><ul style="margin:0;padding-left:20px;font-size:14px">${APP_NOTES.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<button class="btn or" id="doAck">Mettre à jour</button>`);
@@ -1227,6 +1251,7 @@ async function gerLogin(em,pw){try{const c=await firebase.auth().signInWithEmail
  me.id=c.user.uid;me.owner=true;close();attach(firebase.firestore());go('admin');toast('Bienvenue dans l\'espace gérant')}
  catch(e){toast(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(e.code||'')?'E-mail ou mot de passe incorrect':/too-many/.test(e.code||'')?'Trop d\'essais : réessayez dans quelques minutes':'Connexion impossible : '+(e.code||'réseau'))}}
 async function gerLogout(){try{await firebase.auth().signOut();const c=await firebase.auth().signInAnonymously();me.id=c.user.uid}catch(e){}me.owner=false;attach(firebase.firestore());go('home');toast('Déconnecté')}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('modal').classList.contains('on')&&!forceStep&&!forceUpd)close()});
 document.addEventListener('submit',async e=>{if(e.target.id!=='gc')return;e.preventDefault();const f=e.target,v=id=>{const x=f.querySelector(id);return x?x.value.trim():''};
  const em=v('#gem'),pw=v('#gpw'),sub=e.submitter;
  if(fbMode&&(em||pw||(sub&&sub.dataset.gmode))){if(!em||!pw)return toast('Indiquez l\'e-mail et le mot de passe');return gerLogin(em,pw)}
